@@ -1087,6 +1087,20 @@
   #fm-impuestos-neto:not([hidden]) + #fm-monto-label{ display:block; margin-top:8px; }
   .fm-ivang{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
   .fm-ivang label{ display:block; }
+  .liva-avisos{ font-size:12.5px; margin:6px 0 10px; line-height:1.6; }
+  .liva-avisos .mal{ color:var(--danger); }
+  #liva-table tr.liva-mal td{ background:color-mix(in srgb, var(--danger) 7%, transparent); }
+  .liva-err{ color:var(--danger); font-size:11px; }
+  .fm-libro{ margin-top:10px; border:1px solid var(--line, #e3e7ee); border-radius:10px; padding:6px 10px; }
+  .fm-libro summary{ cursor:pointer; font-weight:600; font-size:13px; }
+  .fm-libro-grid{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:8px; }
+  .fm-libro-grid label{ display:block; font-size:11.5px; }
+  .fm-alics{ margin-top:8px; }
+  .fm-alics-head, .fm-alic-row{ display:grid; grid-template-columns:1fr 1.3fr 1.3fr 28px; gap:6px; align-items:center; }
+  .fm-alics-head{ font-size:11px; color:var(--ink-2); }
+  .fm-alic-row{ margin-top:4px; }
+  .fm-alic-row button{ border:0; background:none; cursor:pointer; color:var(--danger); font-size:16px; }
+  @media (max-width:560px){ .fm-libro-grid{ grid-template-columns:1fr 1fr; } }
   .fm-cuadre{ margin-top:4px; } .fm-cuadre.ok{ color:#1d7a45; } .fm-cuadre.dif{ color:var(--danger); }
   .mov-origen-badge.bco{ background:rgba(236,0,0,.10); color:#b3261e; }
   .mov-conciliado{ font-size:11px; opacity:.8; white-space:nowrap; }
@@ -1680,6 +1694,24 @@
       <table class="day-table" id="pagos-table">
         <thead><tr><th>N°</th><th>Proveedor</th><th>Fecha</th><th>Facturas</th><th>Monto</th><th>Estado</th></tr></thead>
         <tbody id="pagos-body"></tbody>
+      </table>
+    </div>
+    </section>
+
+    <section class="subsec" data-sub="libroiva" data-label="Libro IVA">
+    <div class="compras-section-head">
+      <h3>Libro IVA Digital · Compras <span class="prov-count" id="liva-resumen"></span></h3>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <input type="month" id="liva-mes" class="scope-select" title="Período del libro">
+        <button class="btn" id="liva-cbte" title="LIBRO_IVA_DIGITAL_COMPRAS_CBTE_AAAAMM.TXT">⬇ Comprobantes</button>
+        <button class="btn" id="liva-alic" title="LIBRO_IVA_DIGITAL_COMPRAS_ALICUOTAS_AAAAMM.TXT">⬇ Alícuotas</button>
+      </div>
+    </div>
+    <div class="liva-avisos" id="liva-avisos"></div>
+    <div class="day-wrap">
+      <table class="day-table" id="liva-table">
+        <thead><tr><th>Fecha</th><th>Comprobante</th><th>Proveedor</th><th>CUIT</th><th>Neto gravado</th><th>IVA</th><th>No gravado / exento</th><th>Percepciones</th><th>Total</th><th></th></tr></thead>
+        <tbody id="liva-body"></tbody>
       </table>
     </div>
     </section>
@@ -2478,6 +2510,29 @@
           <div><label for="fm-nogravado" title="Impuestos que no llevan IVA: en combustible ICL + IDC (tasas)">No gravado</label><input type="text" id="fm-nogravado" inputmode="decimal" placeholder="0,00"></div>
         </div>
         <div class="fm-hint fm-cuadre" id="fm-cuadre" hidden></div>
+        <details class="fm-libro" id="fm-libro">
+          <summary>Libro IVA <span class="fm-hint" id="fm-libro-res"></span></summary>
+          <div class="fm-libro-grid">
+            <div><label for="fm-comptipo">Comprobante</label><select id="fm-comptipo"></select></div>
+            <div><label for="fm-periodo">Período IVA</label><input type="month" id="fm-periodo"></div>
+            <div><label for="fm-alic">Alícuota</label><select id="fm-alic">
+              <option value="">Automática</option><option value="0005">21%</option><option value="0004">10,5%</option><option value="0006">27%</option>
+              <option value="0008">5%</option><option value="0009">2,5%</option><option value="0003">0%</option><option value="varias">Varias alícuotas…</option></select></div>
+          </div>
+          <div class="fm-alics" id="fm-alics" hidden>
+            <div class="fm-alics-head"><span>Alícuota</span><span>Neto gravado</span><span>IVA</span><span></span></div>
+            <div id="fm-alics-rows"></div>
+            <button type="button" class="btn-link" id="fm-alics-add">+ Otra alícuota</button>
+          </div>
+          <div class="fm-libro-grid">
+            <div><label for="fm-exento">Exento</label><input type="text" id="fm-exento" inputmode="decimal" placeholder="0,00"></div>
+            <div><label for="fm-perc-iva">Percepción IVA</label><input type="text" id="fm-perc-iva" inputmode="decimal" placeholder="0,00"></div>
+            <div><label for="fm-perc-iibb">Percepción IIBB</label><input type="text" id="fm-perc-iibb" inputmode="decimal" placeholder="0,00"></div>
+            <div><label for="fm-perc-nac">Otras percep. nacionales</label><input type="text" id="fm-perc-nac" inputmode="decimal" placeholder="0,00"></div>
+            <div><label for="fm-perc-mun">Percep. municipales</label><input type="text" id="fm-perc-mun" inputmode="decimal" placeholder="0,00"></div>
+            <div><label for="fm-imp-int">Impuestos internos</label><input type="text" id="fm-imp-int" inputmode="decimal" placeholder="0,00"></div>
+          </div>
+        </details>
         <label for="fm-regimen" style="margin-top:8px;">Retención de Ganancias</label>
         <select id="fm-regimen"></select>
         </div>

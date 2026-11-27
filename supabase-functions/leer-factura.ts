@@ -106,7 +106,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
            : 'Esta imagen es una foto o escaneo de una factura de proveedor. ') +
     'Leé TODAS las facturas y devolvé SOLO un objeto JSON con esta forma exacta, sin texto adicional:\n' +
     '{"facturas": [{"pagina": number o null, "numero": string o null, "fecha": "YYYY-MM-DD" o null, "monto": number o null, ' +
-    '"neto": number o null, "iva": number o null, "no_gravado": number o null, "percepciones": number o null, "notas": string o null, ' +
+    '"neto": number o null, "iva": number o null, "no_gravado": number o null, "percepciones": number o null, ' +
+    '"tipo_comprobante": string o null, "alicuotas": [{"tasa": number, "neto": number, "iva": number}] o null, "exento": number o null, ' +
+    '"perc_iva": number o null, "perc_iibb": number o null, "perc_nac": number o null, "perc_mun": number o null, "imp_int": number o null, "notas": string o null, ' +
     '"combustible": null o {"movil": string o null, "patente": string o null, "chofer": string o null, "km": number o null, "litros": number o null, "otros": string o null}}]}\n' +
     'Una entrada por factura, en el orden en que aparecen; "pagina" es la página del PDF donde está (1 = la primera). ' +
     'No hace falta leer el nombre del proveedor: lo elige el operador. ' +
@@ -115,6 +117,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     'En las facturas de COMBUSTIBLE con "Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)": "neto" = "Precio sin impuestos"; "iva" = "IVA contenido"; ' +
     '"no_gravado" = la SUMA de los "Otros impuestos nacionales indirectos" (ICL / Imp. comb. líq. / imp. int. + IDC / Imp. dióx. carb / Tasas); "percepciones" = Percepciones + Impuestos municipales + Tasa vial. ' +
     'Tiene que cumplirse neto + iva + no_gravado + percepciones = monto (total). Todos como número con punto decimal. ' +
+    '"tipo_comprobante" = código ARCA de 3 dígitos según la letra y el tipo (Factura A "001", Nota de débito A "002", Nota de crédito A "003", Factura B "006", ND B "007", NC B "008", ' +
+    'Factura C "011", ND C "012", NC C "013", Factura M "051", ND M "052", NC M "053"); el "COD." impreso junto a la letra suele ser ese código. ' +
+    '"alicuotas" = una entrada por cada alícuota de IVA discriminada (tasa 21, 10.5, 27, 5, 2.5 o 0) con su neto gravado y su IVA; si hay una sola, una entrada. Facturas B y C: null. ' +
+    '"exento" = operaciones exentas; "perc_iva" = percepciones de IVA; "perc_iibb" = percepciones de Ingresos Brutos; "perc_nac" = otras percepciones nacionales (ej. Ganancias); ' +
+    '"perc_mun" = percepciones o impuestos municipales y tasa vial; "imp_int" = impuestos internos (no los de combustible, que van en "no_gravado"). "percepciones" = la suma de todas las percepciones. ' +
     'Si es una factura de COMBUSTIBLE (estación de servicio, YPF, diesel, nafta, Infinia), completá "combustible": ' +
     '"movil" = el número de vehículo o interno (ej. "INT 41" → "41", "Vehículo 36" → "36"); "patente" tal como está impresa; "chofer" = el nombre del chofer; ' +
     '"km" = el kilometraje u odómetro; "litros" = la suma de las cantidades de COMBUSTIBLE (diesel, Infinia, nafta, súper, GNC) SIN contar AdBlue/Azul 32/urea ni lubricantes; ' +

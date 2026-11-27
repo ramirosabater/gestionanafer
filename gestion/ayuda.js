@@ -123,6 +123,7 @@
         { t: "En <b>Pagos → Retenciones</b> están todas las retenciones practicadas del mes.", ir: ["#tab-pagos", '#subtabs-pagos .stabbtn[data-sub="retenciones"]'], foco: "#ret-table" },
         { t: "Elegí el mes acá.", foco: "#ret-mes" },
         { t: "Con 🖨 reimprimís cualquier certificado, y <b>Descargar CSV</b> te da el listado para el contador o para presentar.", foco: "#ret-csv" },
+        { t: "En <b>Pagos → Libro IVA</b> elegís el período y descargás los dos archivos del Libro IVA Digital de Compras (Comprobantes y Alícuotas) para subir a ARCA. Las filas en rojo tienen algo para corregir: sin CUIT, sin punto de venta o montos que no cierran. El período de cada factura, el tipo de comprobante, varias alícuotas y las percepciones se cargan en la factura, en el recuadro <b>Libro IVA</b>.", ir: '#subtabs-pagos .stabbtn[data-sub="libroiva"]', foco: "#liva-cbte" },
         { t: "Alícuotas, mínimos y datos del agente se cambian en <b>⚙ → Tesorería → Retenciones</b>.", foco: "#settings-btn" },
       ] },
       { titulo: "Proveedores y órdenes de compra", pasos: [

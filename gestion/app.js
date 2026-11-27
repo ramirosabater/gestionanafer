@@ -3491,8 +3491,21 @@
     document.getElementById('fm-neto').value = nLeido!=null ? fmtMontoInput(nLeido) : '';
     document.getElementById('fm-iva').value = iLeido!=null ? fmtMontoInput(iLeido) : '';
     document.getElementById('fm-nogravado').value = gLeido!=null && Math.abs(gLeido)>=0.005 ? fmtMontoInput(gLeido) : '';
+    // Libro IVA: tipo de comprobante, alícuotas, exento, percepciones e impuestos internos
+    var ponerMonto = function(id, v){ var x = numLeido(v); document.getElementById(id).value = (x!=null && Math.abs(x)>=0.005) ? fmtMontoInput(x) : ''; };
+    ponerMonto('fm-exento', data.exento); ponerMonto('fm-perc-iva', data.perc_iva); ponerMonto('fm-perc-iibb', data.perc_iibb);
+    ponerMonto('fm-perc-nac', data.perc_nac); ponerMonto('fm-perc-mun', data.perc_mun); ponerMonto('fm-imp-int', data.imp_int);
+    var detallePerc = ['perc_iva','perc_iibb','perc_nac','perc_mun'].some(function(k){ return numLeido(data[k])!=null; });
     var pLeido = numLeido(data.percepciones);
-    if(pLeido!=null && Math.abs(pLeido)>=0.005) document.getElementById('fm-notas').value = [document.getElementById('fm-notas').value, 'Percepciones: '+fmtMoney(pLeido)].filter(Boolean).join(' · ');
+    if(!detallePerc && pLeido!=null && Math.abs(pLeido)>=0.005) document.getElementById('fm-notas').value = [document.getElementById('fm-notas').value, 'Percepciones: '+fmtMoney(pLeido)].filter(Boolean).join(' · ');
+    var tc = String(data.tipo_comprobante||'').replace(/\D/g,'');
+    if(tc && COMP_TIPOS.some(function(t){ return t[0]===('000'+tc).slice(-3); })) fillCompTipoSelect(('000'+tc).slice(-3));
+    else fillCompTipoSelect(document.getElementById('fm-comptipo').value);
+    if(Array.isArray(data.alicuotas) && data.alicuotas.length){
+      var al = data.alicuotas.map(function(a){ return {alic:alicDeTasa(numLeido(a.tasa)) || '0005', neto:numLeido(a.neto), iva:numLeido(a.iva)}; }).filter(function(a){ return a.neto!=null; });
+      setFmAlicuotas('', al);
+    }
+    if(tc || detallePerc || (data.alicuotas||[]).length>1 || numLeido(data.exento)) document.getElementById('fm-libro').open = true;
     var aviso = '';
     var c = data.combustible;
     if(c && typeof c==='object'){
@@ -4922,6 +4935,7 @@
     renderPagosList();
     renderOCList();   // el estado de pago de las OC sale de facturas y órdenes de pago
     renderRetencionesList();
+    renderLibroIva();
     actualizarSubtabs();
   }
 
@@ -5037,6 +5051,7 @@
     // ¿Móvil, patente y chofer en las facturas de combustible (combustible-movil-chofer.sql)?
     state.sb.from('facturas').select('movil,patente,chofer').limit(1).then(function(res){ if(!res.error) state.colCombMovil = true; });
     state.sb.from('facturas').select('iva,no_gravado').limit(1).then(function(res){ if(!res.error) state.colIvaNoGrav = true; });
+    state.sb.from('facturas').select('comp_tipo,periodo_iva,alic,alicuotas,exento,perc_iva,perc_iibb,perc_nac,perc_mun,imp_int').limit(1).then(function(res){ if(!res.error) state.colLibroIva = true; });
     // ¿Proveedor de combustible (quitar-rubro-proveedores.sql)?
     state.sb.from('proveedores').select('combustible').limit(1).then(function(res){ if(!res.error) state.colCombustible = true; });
     // ¿Artículos por proveedor (articulos-por-proveedor.sql)?
@@ -6043,6 +6058,9 @@
       items:(f.items||[]).map(function(it){ return {centro_costo_id:it.centroCostoId, concepto_id:it.conceptoId, cc_ref:it.ccRef||'', monto:it.monto||0, detalle:it.detalle||''}; })
     }, state.schemaV3 ? {cc_ref:f.ccRef||'', neto:(f.neto==null ? null : f.neto), regimen_gan:(f.regimenGan||null)} : {},
        state.colIvaNoGrav ? {iva:(f.iva==null ? null : f.iva), no_gravado:(f.noGravado==null ? null : f.noGravado)} : {},
+       state.colLibroIva ? {comp_tipo:f.compTipo||null, periodo_iva:f.periodoIva||null, alic:f.alic||null, alicuotas:f.alicuotas||null,
+         exento:f.exento==null ? null : f.exento, perc_iva:f.percIva==null ? null : f.percIva, perc_iibb:f.percIibb==null ? null : f.percIibb,
+         perc_nac:f.percNac==null ? null : f.percNac, perc_mun:f.percMun==null ? null : f.percMun, imp_int:f.impInt==null ? null : f.impInt} : {},
        state.colDI ? {tipo_comprobante:f.tipoComprobante||'factura', km:(f.km==null ? null : f.km), litros:(f.litros==null ? null : f.litros)} : {},
        state.colCombMovil ? {movil:f.movil||'', patente:f.patente||'', chofer:f.chofer||''} : {},
        (state.colArticulos || state.tablaArticulos) ? {articulos:(f.articulos||[]).map(function(a){ return {articulo_id:a.articuloId, cantidad:a.cantidad, precio:a.precio, importe:a.importe}; })} : {},
@@ -6264,15 +6282,242 @@
   function actualizarFmCuadre(){
     var el = document.getElementById('fm-cuadre'), ivaEl = document.getElementById('fm-iva');
     var tot = facturaMontoActual(), neto = fmMontoOpcional('fm-neto'), iva = fmMontoOpcional('fm-iva'), ng = fmMontoOpcional('fm-nogravado');
+    var otros = ['fm-exento','fm-perc-iva','fm-perc-iibb','fm-perc-nac','fm-perc-mun','fm-imp-int'].reduce(function(s, id){ return s + (fmMontoOpcional(id)||0); }, 0);
+    var varias = document.getElementById('fm-alic').value==='varias';
+    if(varias){ var ra = fmAlicuotasLeer(); neto = ra.length ? r2(ra.reduce(function(s,a){ return s+a.neto; },0)) : null; iva = ra.length ? r2(ra.reduce(function(s,a){ return s+a.iva; },0)) : null; }
     // IVA automático: lo que falta para llegar al total
-    ivaEl.placeholder = (neto!=null && tot) ? 'Automático: '+fmtMontoInput(r2(tot-neto-(ng||0))) : 'Automático';
-    if(neto==null || (iva==null && ng==null) || !tot){ el.hidden = true; return; }
-    var suma = r2(neto+(iva==null ? r2(tot-neto-(ng||0)) : iva)+(ng||0)), dif = r2(tot-suma);
+    ivaEl.placeholder = (neto!=null && tot) ? 'Automático: '+fmtMontoInput(r2(tot-neto-(ng||0)-otros)) : 'Automático';
+    actualizarFmLibroRes();
+    if(neto==null || (iva==null && ng==null && !otros) || !tot){ el.hidden = true; return; }
+    var suma = r2(neto+(iva==null ? r2(tot-neto-(ng||0)-otros) : iva)+(ng||0)+otros), dif = r2(tot-suma);
+    var txt = otros ? 'Neto + IVA + No gravado + percepciones' : 'Neto + IVA + No gravado';
     el.hidden = false;
     el.className = 'fm-hint fm-cuadre '+(Math.abs(dif)<0.02 ? 'ok' : 'dif');
-    el.textContent = Math.abs(dif)<0.02 ? 'Neto + IVA + No gravado = total ✓' : 'Neto + IVA + No gravado = '+fmtMoney(suma)+': difiere del total en '+fmtMoney(dif);
+    el.textContent = Math.abs(dif)<0.02 ? txt+' = total ✓' : txt+' = '+fmtMoney(suma)+': difiere del total en '+fmtMoney(dif);
   }
-  ['fm-monto','fm-neto','fm-iva','fm-nogravado'].forEach(function(id){ document.getElementById(id).addEventListener('input', actualizarFmCuadre); });
+  ['fm-monto','fm-neto','fm-iva','fm-nogravado','fm-exento','fm-perc-iva','fm-perc-iibb','fm-perc-nac','fm-perc-mun','fm-imp-int'].forEach(function(id){ document.getElementById(id).addEventListener('input', actualizarFmCuadre); });
+
+  // ---------- Libro IVA Digital · Compras (RG 4597) ----------
+  // Archivos LIBRO_IVA_DIGITAL_COMPRAS_CBTE_MMAAAA.TXT (325 caracteres por
+  // comprobante) y _ALICUOTAS_MMAAAA.TXT (84 por alícuota), con el mismo
+  // formato que los que ya presenta Administración: importes en centavos con
+  // 15 dígitos, nombre a la derecha en 30, moneda PES, cambio 0001000000,
+  // código de operación "E", crédito fiscal computable en 0, fin de línea CRLF.
+  var COMP_TIPOS = [['001','Factura A'],['002','Nota de débito A'],['003','Nota de crédito A'],['006','Factura B'],['007','Nota de débito B'],['008','Nota de crédito B'],
+    ['011','Factura C'],['012','Nota de débito C'],['013','Nota de crédito C'],['051','Factura M'],['052','Nota de débito M'],['053','Nota de crédito M'],
+    ['081','Tique factura A'],['082','Tique factura B'],['111','Tique factura C']];
+  var ALIC_TASA = {'0003':0, '0004':10.5, '0005':21, '0006':27, '0008':5, '0009':2.5};
+  var LIVA_COD_OPERACION = 'E';
+  function compTipoLabel(c){ var x = COMP_TIPOS.find(function(t){ return t[0]===c; }); return x ? x[1] : (c ? 'Comprobante '+c : ''); }
+  function compLetra(c){
+    if(/^(001|002|003|081)$/.test(c)) return 'A';
+    if(/^(006|007|008|082)$/.test(c)) return 'B';
+    if(/^(011|012|013|111)$/.test(c)) return 'C';
+    if(/^(051|052|053)$/.test(c)) return 'M';
+    return '';
+  }
+  function facturaCompTipoAuto(f){
+    var m = String(f && f.numero || '').match(/^\s*([ABCM])(?=\s*[-\s]|\d)/i);
+    if(m) return {A:'001', B:'006', C:'011', M:'051'}[m[1].toUpperCase()];
+    var p = state.proveedores.find(function(x){ return x.id===(f && f.proveedorId); });
+    var iva = normTxt(p && p.condicionIva);
+    if(iva.indexOf('monotrib')!==-1 || iva.indexOf('exento')!==-1) return '011';
+    return '001';
+  }
+  function facturaCompTipo(f){ return (f && f.compTipo) || facturaCompTipoAuto(f); }
+  function facturaPeriodoIva(f){ return (f && f.periodoIva) || String(f && f.fecha || '').slice(0,7); }
+  function numeroPartes(numero){
+    var g = String(numero||'').match(/\d+/g) || [];
+    if(g.length>=2) return {pv:Number(g[g.length-2]), nro:Number(g[g.length-1])};
+    if(g.length===1) return {pv:0, nro:Number(g[0])};
+    return {pv:0, nro:0};
+  }
+  function alicDeTasa(t){
+    if(t==null || isNaN(t)) return '';
+    var mejor = '', dif = 99;
+    Object.keys(ALIC_TASA).forEach(function(k){ var d = Math.abs(ALIC_TASA[k]-t); if(d<dif){ dif = d; mejor = k; } });
+    return dif<=0.6 ? mejor : '';
+  }
+  function alicLabel(k){ var t = ALIC_TASA[k]; return t==null ? k : String(t).replace('.',',')+'%'; }
+  // Desarmado de la factura para el libro: alícuotas, no gravado, exento, percepciones.
+  function facturaLibroIva(f){
+    var tipo = facturaCompTipo(f), letra = compLetra(tipo), n = function(v){ return Number(v||0); };
+    var r = {tipo:tipo, letra:letra, total:r2(n(f.monto)), nograv:r2(n(f.noGravado)), exento:r2(n(f.exento)), percIva:r2(n(f.percIva)), percIibb:r2(n(f.percIibb)),
+      percNac:r2(n(f.percNac)), percMun:r2(n(f.percMun)), impInt:r2(n(f.impInt)), alicuotas:[], errores:[]};
+    var otros = r.nograv+r.exento+r.percIva+r.percIibb+r.percNac+r.percMun+r.impInt;
+    if(letra==='A' || letra==='M'){
+      if(Array.isArray(f.alicuotas) && f.alicuotas.length) r.alicuotas = f.alicuotas.map(function(a){ return {alic:a.alic||'0005', neto:r2(n(a.neto)), iva:r2(n(a.iva))}; });
+      else {
+        var neto = facturaNeto(f), iva = f.iva!=null ? n(f.iva) : r2(r.total-neto-otros);
+        var alic = f.alic || alicDeTasa(neto ? iva/neto*100 : null) || '0005';
+        r.alicuotas = [{alic:alic, neto:r2(neto), iva:r2(iva)}];
+      }
+      var suma = r2(r.alicuotas.reduce(function(s,a){ return s+a.neto+a.iva; }, 0)+otros);
+      if(Math.abs(suma-r.total)>=0.02) r.errores.push('Neto + IVA + otros = '+fmtMoney(suma)+' (total '+fmtMoney(r.total)+')');
+      r.alicuotas.forEach(function(a){ if(a.iva<0 || a.neto<0) r.errores.push('IVA o neto negativo'); });
+    }
+    var p = state.proveedores.find(function(x){ return x.id===f.proveedorId; });
+    r.cuit = String(p && p.cuit || '').replace(/\D/g,'');
+    r.nombre = p ? p.nombre : '';
+    if(r.cuit.length!==11) r.errores.push('El proveedor no tiene CUIT válido');
+    var np = numeroPartes(f.numero); r.pv = np.pv; r.nro = np.nro;
+    if(!r.nro) r.errores.push('Falta el número de comprobante');
+    if(!r.pv) r.errores.push('Falta el punto de venta en el número');
+    if(!tipo) r.errores.push('Falta el tipo de comprobante');
+    return r;
+  }
+  function livaFacturas(periodo){
+    return state.facturas.filter(function(f){ return !esAnulado(f) && !esDebitoInterno(f) && facturaPeriodoIva(f)===periodo; })
+      .sort(function(a,b){ return (a.fecha||'').localeCompare(b.fecha||'') || String(a.numero||'').localeCompare(String(b.numero||'')); });
+  }
+  function livaTexto(t, w){
+    var s = String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9 .,&\-\/()]/g,' ').replace(/\s+/g,' ').trim().slice(0, w);
+    while(s.length<w) s = ' '+s;   // a la derecha, como los archivos que ya presentan
+    return s;
+  }
+  function livaNum(v, w){ var s = String(Math.round(Math.abs(Number(v||0)))); while(s.length<w) s = '0'+s; return s.slice(-w); }
+  function livaImp(v){ return livaNum(Math.round(Math.abs(Number(v||0))*100), 15); }
+  function livaLineaCbte(f, r){
+    var linea = String(f.fecha||'').replace(/-/g,'').slice(0,8)
+      + livaNum(r.tipo, 3) + livaNum(r.pv, 5) + livaNum(r.nro, 20)
+      + '                ' + '80' + livaNum(r.cuit, 20) + livaTexto(r.nombre, 30)
+      + livaImp(r.total) + livaImp(r.nograv) + livaImp(r.exento) + livaImp(r.percIva) + livaImp(r.percNac) + livaImp(r.percIibb) + livaImp(r.percMun) + livaImp(r.impInt)
+      + 'PES' + '0001000000' + String(Math.min(9, r.alicuotas.length)) + LIVA_COD_OPERACION
+      + livaImp(0) + livaImp(0) + '00000000000' + livaTexto('', 30) + livaImp(0);
+    return linea;
+  }
+  function livaLineasAlic(f, r){
+    return r.alicuotas.map(function(a){
+      return livaNum(r.tipo, 3) + livaNum(r.pv, 5) + livaNum(r.nro, 20) + '80' + livaNum(r.cuit, 20) + livaImp(a.neto) + a.alic + livaImp(a.iva);
+    });
+  }
+  function livaDescargar(nombre, lineas){
+    var txt = lineas.map(function(l){ return l+'\r\n'; }).join('');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], {type:'text/plain'}));
+    a.download = nombre; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function livaArchivo(cual){
+    var per = state.livaMes || todayStr().slice(0,7);
+    var lista = livaFacturas(per);
+    if(!lista.length){ showToast('No hay comprobantes en el período '+per+'.'); return; }
+    var conError = 0, lineas = [];
+    lista.forEach(function(f){
+      var r = facturaLibroIva(f);
+      if(r.errores.length) conError++;
+      if(cual==='cbte') lineas.push(livaLineaCbte(f, r)); else lineas = lineas.concat(livaLineasAlic(f, r));
+    });
+    var mmaaaa = per.slice(5,7)+per.slice(0,4);
+    livaDescargar('LIBRO_IVA_DIGITAL_COMPRAS_'+(cual==='cbte' ? 'CBTE' : 'ALICUOTAS')+'_'+mmaaaa+'.TXT', lineas);
+    if(conError) showToast('Ojo: '+conError+' comprobante'+(conError===1?'':'s')+' con datos para revisar (marcados en rojo).', 6000);
+  }
+  function renderLibroIva(){
+    var body = document.getElementById('liva-body'); if(!body) return;
+    var mi = document.getElementById('liva-mes');
+    if(!state.livaMes) state.livaMes = todayStr().slice(0,7);
+    if(mi.value!==state.livaMes) mi.value = state.livaMes;
+    var lista = livaFacturas(state.livaMes);
+    body.innerHTML = '';
+    var tot = {neto:0, iva:0, total:0}, mal = 0;
+    lista.forEach(function(f){
+      var r = facturaLibroIva(f);
+      var neto = r.alicuotas.reduce(function(s,a){ return s+a.neto; }, 0), iva = r.alicuotas.reduce(function(s,a){ return s+a.iva; }, 0);
+      tot.neto += neto; tot.iva += iva; tot.total += r.total;
+      if(r.errores.length) mal++;
+      var tr = document.createElement('tr');
+      tr.className = 'day-row'+(r.errores.length ? ' liva-mal' : '');
+      tr.innerHTML = '<td class="num">'+esc(f.fecha||'—')+'</td>'
+        +'<td>'+esc(compTipoLabel(r.tipo))+'<div class="ext-ref">'+esc(livaNum(r.pv,5)+'-'+livaNum(r.nro,8))+'</div></td>'
+        +'<td>'+esc(r.nombre||'—')+'</td><td class="num">'+esc(r.cuit||'—')+'</td>'
+        +'<td class="num">'+(r.alicuotas.length ? fmtMoney(neto)+'<div class="ext-ref">'+r.alicuotas.map(function(a){ return alicLabel(a.alic); }).join(' + ')+'</div>' : '—')+'</td>'
+        +'<td class="num">'+(r.alicuotas.length ? fmtMoney(iva) : '—')+'</td>'
+        +'<td class="num">'+(r.nograv+r.exento ? fmtMoney(r.nograv+r.exento) : '—')+'</td>'
+        +'<td class="num">'+(r.percIva+r.percIibb+r.percNac+r.percMun+r.impInt ? fmtMoney(r.percIva+r.percIibb+r.percNac+r.percMun+r.impInt) : '—')+'</td>'
+        +'<td class="num">'+fmtMoney(r.total)+'</td>'
+        +'<td>'+(r.errores.length ? '<span class="liva-err">⚠ '+esc(r.errores.join(' · '))+'</span>' : '✓')+'</td>';
+      tr.addEventListener('click', function(){ openFacturaModal(f.id); });
+      body.appendChild(tr);
+    });
+    if(!lista.length) body.innerHTML = '<tr class="day-row empty"><td colspan="10">No hay comprobantes con período IVA '+esc(state.livaMes)+'.</td></tr>';
+    document.getElementById('liva-resumen').textContent = lista.length ? '('+lista.length+' comprobantes · neto '+fmtMoney(tot.neto)+' · IVA '+fmtMoney(tot.iva)+' · total '+fmtMoney(tot.total)+')' : '';
+    document.getElementById('liva-avisos').innerHTML = mal ? '<span class="mal">⚠ '+mal+' comprobante'+(mal===1?'':'s')+' con datos para revisar: tocá la fila para corregirlo.</span>' : (lista.length ? 'Todo listo para descargar. Entran los comprobantes cuyo <b>período IVA</b> es este mes (se elige en cada factura, en "Libro IVA"); no entran los débitos internos ni los anulados.' : '');
+  }
+  document.getElementById('liva-mes').addEventListener('change', function(){ state.livaMes = this.value || todayStr().slice(0,7); renderLibroIva(); });
+  document.getElementById('liva-cbte').addEventListener('click', function(){ livaArchivo('cbte'); });
+  document.getElementById('liva-alic').addEventListener('click', function(){ livaArchivo('alic'); });
+
+  // ---- Libro IVA en la carga de la factura ----
+  function fillCompTipoSelect(valor){
+    var sel = document.getElementById('fm-comptipo');
+    var auto = facturaCompTipoAuto({numero:document.getElementById('fm-numero').value, proveedorId:document.getElementById('fm-proveedor').value});
+    sel.innerHTML = '<option value="">Automático: '+esc(compTipoLabel(auto))+'</option>'+COMP_TIPOS.map(function(t){ return '<option value="'+t[0]+'">'+esc(t[1])+'</option>'; }).join('');
+    sel.value = valor || '';
+  }
+  function fmAlicFila(a){
+    var row = document.createElement('div'); row.className = 'fm-alic-row';
+    row.innerHTML = '<select class="fa-alic">'+Object.keys(ALIC_TASA).map(function(k){ return '<option value="'+k+'">'+alicLabel(k)+'</option>'; }).join('')+'</select>'
+      +'<input type="text" class="fa-neto" inputmode="decimal" placeholder="0,00"><input type="text" class="fa-iva" inputmode="decimal" placeholder="Automático"><button type="button" title="Quitar">×</button>';
+    row.querySelector('.fa-alic').value = (a && a.alic) || '0005';
+    if(a && a.neto!=null) row.querySelector('.fa-neto').value = fmtMontoInput(a.neto);
+    if(a && a.iva!=null) row.querySelector('.fa-iva').value = fmtMontoInput(a.iva);
+    row.querySelector('button').addEventListener('click', function(){ row.remove(); actualizarFmCuadre(); });
+    row.addEventListener('input', actualizarFmCuadre); row.addEventListener('change', actualizarFmCuadre);
+    document.getElementById('fm-alics-rows').appendChild(row);
+  }
+  function fmAlicuotasLeer(){
+    return Array.prototype.map.call(document.querySelectorAll('#fm-alics-rows .fm-alic-row'), function(row){
+      var alic = row.querySelector('.fa-alic').value, neto = parseMontoInput(row.querySelector('.fa-neto').value), ivaT = row.querySelector('.fa-iva').value.trim();
+      if(isNaN(neto)) return null;
+      var iva = ivaT ? parseMontoInput(ivaT) : NaN;
+      if(isNaN(iva)) iva = r2(neto*(ALIC_TASA[alic]||0)/100);
+      return {alic:alic, neto:r2(neto), iva:r2(iva)};
+    }).filter(Boolean);
+  }
+  function setFmAlicuotas(alic, lista){
+    var sel = document.getElementById('fm-alic'), cont = document.getElementById('fm-alics-rows');
+    cont.innerHTML = '';
+    if(lista && lista.length>=2){ sel.value = 'varias'; lista.forEach(fmAlicFila); }
+    else sel.value = (lista && lista.length===1 ? lista[0].alic : alic) || '';
+    document.getElementById('fm-alics').hidden = sel.value!=='varias';
+  }
+  function actualizarFmLibroRes(){
+    var el = document.getElementById('fm-libro-res'); if(!el) return;
+    var ct = document.getElementById('fm-comptipo').value || facturaCompTipoAuto({numero:document.getElementById('fm-numero').value, proveedorId:document.getElementById('fm-proveedor').value});
+    var al = document.getElementById('fm-alic').value;
+    el.textContent = '· '+compTipoLabel(ct)+' · período '+(document.getElementById('fm-periodo').value || '—')+(al && al!=='varias' ? ' · '+alicLabel(al) : (al==='varias' ? ' · varias alícuotas' : ''));
+  }
+  document.getElementById('fm-alic').addEventListener('change', function(){
+    var varias = this.value==='varias';
+    document.getElementById('fm-alics').hidden = !varias;
+    if(varias && !document.querySelector('#fm-alics-rows .fm-alic-row')){
+      var neto = fmMontoOpcional('fm-neto'), iva = fmMontoOpcional('fm-iva');
+      fmAlicFila({alic:'0005', neto:neto, iva:iva}); fmAlicFila({alic:'0004'});
+    }
+    actualizarFmCuadre();
+  });
+  document.getElementById('fm-alics-add').addEventListener('click', function(){ fmAlicFila({alic:'0004'}); });
+  ['fm-comptipo','fm-periodo'].forEach(function(id){ document.getElementById(id).addEventListener('change', actualizarFmLibroRes); });
+  document.getElementById('fm-numero').addEventListener('input', function(){ fillCompTipoSelect(document.getElementById('fm-comptipo').value); actualizarFmLibroRes(); });
+  document.getElementById('fm-proveedor').addEventListener('change', function(){ fillCompTipoSelect(document.getElementById('fm-comptipo').value); actualizarFmLibroRes(); });
+  function fmLibroAbrir(f){
+    fillCompTipoSelect(f && f.compTipo || '');
+    document.getElementById('fm-periodo').value = f ? facturaPeriodoIva(f) : todayStr().slice(0,7);
+    setFmAlicuotas(f && f.alic || '', f && f.alicuotas || null);
+    [['fm-exento','exento'],['fm-perc-iva','percIva'],['fm-perc-iibb','percIibb'],['fm-perc-nac','percNac'],['fm-perc-mun','percMun'],['fm-imp-int','impInt']].forEach(function(x){
+      document.getElementById(x[0]).value = (f && f[x[1]]!=null && Number(f[x[1]])) ? fmtMontoInput(f[x[1]]) : '';
+    });
+    document.getElementById('fm-libro').open = !!(f && (f.compTipo || (f.alicuotas||[]).length || f.percIva || f.percIibb || f.exento));
+    actualizarFmLibroRes();
+  }
+  function fmLibroDatos(){
+    var al = document.getElementById('fm-alic').value;
+    var lista = al==='varias' ? fmAlicuotasLeer() : null;
+    return {compTipo:document.getElementById('fm-comptipo').value || '', periodoIva:document.getElementById('fm-periodo').value || '',
+      alic: al && al!=='varias' ? al : '', alicuotas: lista && lista.length ? lista : null,
+      exento:fmMontoOpcional('fm-exento'), percIva:fmMontoOpcional('fm-perc-iva'), percIibb:fmMontoOpcional('fm-perc-iibb'),
+      percNac:fmMontoOpcional('fm-perc-nac'), percMun:fmMontoOpcional('fm-perc-mun'), impInt:fmMontoOpcional('fm-imp-int')};
+  }
 
   function sumarImputacionAProveedor(proveedorId, ccId, coId){
     var p = state.proveedores.find(function(x){ return x.id===proveedorId; });
@@ -6412,6 +6657,7 @@
     document.getElementById('fm-neto').value = (f && f.neto!=null) ? fmtMontoInput(f.neto) : '';
     document.getElementById('fm-iva').value = (f && f.iva!=null) ? fmtMontoInput(f.iva) : '';
     document.getElementById('fm-nogravado').value = (f && f.noGravado!=null) ? fmtMontoInput(f.noGravado) : '';
+    fmLibroAbrir(f);
     actualizarFmCuadre();
     fillRegimenSelect(document.getElementById('fm-regimen'), f && f.regimenGan!=null ? f.regimenGan : '', 'Según el proveedor');
     actualizarFmNetoHint();
@@ -6524,6 +6770,10 @@
       estado: existing ? (existing.estado||'pendiente') : 'pendiente',
       notas: document.getElementById('fm-notas').value.trim()
     };
+    if(!esDI){
+      Object.assign(baseData, fmLibroDatos());
+      if(baseData.alicuotas){ baseData.neto = r2(baseData.alicuotas.reduce(function(s,x){ return s+x.neto; },0)); baseData.iva = r2(baseData.alicuotas.reduce(function(s,x){ return s+x.iva; },0)); }
+    }
     var saveBtn = this;
     var tienePendientes = state.editingFacturaArchivos.some(function(a){ return a.pending; });
     if(tienePendientes){ saveBtn.disabled = true; showToast('Subiendo adjuntos a Google Drive...'); }
@@ -7178,6 +7428,9 @@
       neto: (row.neto===null || row.neto===undefined || row.neto==='') ? null : Number(row.neto),
       iva: (row.iva===null || row.iva===undefined || row.iva==='') ? null : Number(row.iva),
       noGravado: (row.no_gravado===null || row.no_gravado===undefined || row.no_gravado==='') ? null : Number(row.no_gravado),
+      compTipo: row.comp_tipo||'', periodoIva: row.periodo_iva||'', alic: row.alic||'', alicuotas: Array.isArray(row.alicuotas) && row.alicuotas.length ? row.alicuotas : null,
+      exento: row.exento==null ? null : Number(row.exento), percIva: row.perc_iva==null ? null : Number(row.perc_iva), percIibb: row.perc_iibb==null ? null : Number(row.perc_iibb),
+      percNac: row.perc_nac==null ? null : Number(row.perc_nac), percMun: row.perc_mun==null ? null : Number(row.perc_mun), impInt: row.imp_int==null ? null : Number(row.imp_int),
       regimenGan: row.regimen_gan==null ? null : Number(row.regimen_gan),
       articulos: (function(){
         if(row && Object.prototype.hasOwnProperty.call(row, 'articulos')) state.colArticulos = true;
