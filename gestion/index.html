@@ -1084,6 +1084,7 @@
   .trf-aviso{ background:#fff7e0; border:1px solid #f2d27a; color:#7a5b00; border-radius:10px; padding:8px 12px; font-size:13px; margin-top:6px; }
   .trf-aviso[hidden]{ display:none; }
   .mov-origen-badge.trf{ background:rgba(43,169,224,.14); color:#1b7fae; }
+  #fm-impuestos-neto:not([hidden]) + #fm-monto-label{ display:block; margin-top:8px; }
   .fm-ivang{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
   .fm-ivang label{ display:block; }
   .fm-cuadre{ margin-top:4px; } .fm-cuadre.ok{ color:#1d7a45; } .fm-cuadre.dif{ color:var(--danger); }
@@ -1100,7 +1101,7 @@
   .ext-estado.importado{ background:var(--surface-2); color:var(--ink-2); }
   #ext-table tr.ext-importado td, #ext-table tr.ext-omitida td{ opacity:.55; }
   .ext-todas{ border:0; background:none; cursor:pointer; font-size:14px; padding:0; }
-  #extracto-modal .day-wrap{ max-height:46vh; overflow:auto; }
+  #bancos-modal .day-wrap{ max-height:46vh; overflow:auto; }
   @media (max-width:560px){ .trf-cuentas{ grid-template-columns:1fr; } .trf-cuentas .trf-swap{ margin-top:0; justify-self:center; transform:rotate(90deg); } }
   /* Artículos en la factura */
   .art-box{ border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:8px 0 12px; background:color-mix(in srgb, var(--accent) 4%, var(--surface)); }
@@ -1757,7 +1758,7 @@
         <select id="mov-filter-cuenta" class="scope-select">
           <option value="">Todas las cuentas</option>
         </select>
-        <button class="btn edit-action" id="import-extracto-btn" title="Subir el archivo de movimientos del home banking (Santander, Credicoop...)">🏦 Importar extracto</button>
+        <button class="btn edit-action" id="import-bancos-btn" title="Subir la planilla de bancos del día (BANCOS_dd-mm.xlsx)">🏦 Importar bancos</button>
         <button class="btn edit-action" id="new-transfer-btn" title="Pasar plata de una caja o banco a otra">⇄ Entre cuentas</button>
         <button class="btn primary edit-action" id="new-entrada-btn">+ Entrada</button>
         <button class="btn primary edit-action" id="new-movimiento-btn">+ Salida</button>
@@ -1776,7 +1777,7 @@
       <div class="item">Los cheques de terceros que entran (concepto CHE) quedan en la cartera hasta que se depositan, se entregan a un proveedor en una orden de pago o se marcan como rechazados</div>
       <div class="item">Al marcar una orden de pago como Pagada se elige la cuenta y se genera el egreso automáticamente — esos movimientos no se pueden editar ni borrar desde acá, solo cambiando la orden de pago</div>
       <div class="item">Los movimientos cargados a mano (no ligados a una orden de pago) sí se pueden editar o borrar</div>
-      <div class="item">🏦 Importar extracto: se sube el archivo de movimientos del banco (de un día o de varios). Lo que coincide con un movimiento ya cargado queda conciliado (🏦✓) y lo nuevo se registra; si el mismo día se sube dos veces, no se duplica</div>
+      <div class="item">🏦 Importar bancos: se sube la planilla de bancos del día. Va a la cuenta Santander o Credicoop según lo que diga la línea (lo demás al Santander); los echeqs entran al banco en su fecha de cobro y las retenciones no se cargan</div>
     </div>
   </div>
 
@@ -2465,11 +2466,13 @@
     </div>
     <div class="crew-fields">
       <div class="field">
-        <label for="fm-monto">Monto total</label>
+        <div id="fm-impuestos-neto">
+        <label for="fm-neto">Neto gravado (sin IVA) <span class="fm-hint" id="fm-neto-hint"></span></label>
+        <input type="text" id="fm-neto" inputmode="decimal" placeholder="Automático">
+        </div>
+        <label for="fm-monto" id="fm-monto-label">Monto total</label>
         <input type="text" id="fm-monto" inputmode="decimal" placeholder="0,00">
         <div id="fm-impuestos">
-        <label for="fm-neto" style="margin-top:8px;">Neto gravado (sin IVA) <span class="fm-hint" id="fm-neto-hint"></span></label>
-        <input type="text" id="fm-neto" inputmode="decimal" placeholder="Automático">
         <div class="fm-ivang">
           <div><label for="fm-iva">IVA</label><input type="text" id="fm-iva" inputmode="decimal" placeholder="Automático"></div>
           <div><label for="fm-nogravado" title="Impuestos que no llevan IVA: en combustible ICL + IDC (tasas)">No gravado</label><input type="text" id="fm-nogravado" inputmode="decimal" placeholder="0,00"></div>
@@ -2746,33 +2749,30 @@
   </div>
 </div>
 
-<div class="overlay" id="extracto-overlay">
-  <div class="modal wide" id="extracto-modal" style="max-width:860px;">
-    <h3>Importar extracto del banco</h3>
-    <div class="sub">Subí el archivo de movimientos que baja el home banking, de un día o de varios. Lo que ya estaba cargado (ej. pagos de órdenes de pago) no se duplica: queda conciliado. Si subís dos veces el mismo día, lo repetido se saltea.</div>
+<div class="overlay" id="bancos-overlay">
+  <div class="modal wide" id="bancos-modal" style="max-width:920px;">
+    <h3>Importar planilla de bancos</h3>
+    <div class="sub">Subí la planilla del día (BANCOS_dd-mm.xlsx). Lo que dice Santander o Credicoop va a esa cuenta; lo demás (sucursales, echeqs) al Santander. Los echeqs quedan cargados y la plata entra al banco en la fecha de cobro. Las retenciones no se cargan. Si subís dos veces la misma planilla, lo ya importado se saltea.</div>
     <div class="modal-scroll-body">
     <div class="crew-fields">
-      <div class="field"><label for="ext-cuenta">Banco</label><select id="ext-cuenta"></select></div>
-      <div class="field"><label>Archivo</label>
-        <div class="ext-file-row"><button type="button" class="btn" id="ext-elegir">📄 Elegir archivo</button><span id="ext-archivo" class="ext-ref"></span></div>
-        <input type="file" id="ext-file" accept=".xls,.xlsx,.csv,.txt" hidden>
-      </div>
+      <div class="field"><label for="bx-santander">Cuenta Santander</label><select id="bx-santander"></select></div>
+      <div class="field"><label for="bx-credicoop">Cuenta Credicoop</label><select id="bx-credicoop"></select></div>
     </div>
-    <div class="crew-fields">
-      <div class="field"><label for="ext-medio-ing">Concepto de caja de las entradas</label><select id="ext-medio-ing"></select></div>
-      <div class="field"><label for="ext-medio-egr">Concepto de caja de las salidas</label><select id="ext-medio-egr"></select></div>
+    <div class="field"><label>Planilla</label>
+      <div class="ext-file-row"><button type="button" class="btn" id="bx-elegir">📄 Elegir planilla</button><span id="bx-archivo" class="ext-ref"></span></div>
+      <input type="file" id="bx-file" accept=".xlsx,.xls" hidden>
     </div>
-    <div class="ext-resumen" id="ext-resumen"></div>
-    <div class="day-wrap" id="ext-tabla-wrap" hidden>
-      <table class="day-table" id="ext-table">
-        <thead><tr><th><button type="button" class="ext-todas" id="ext-todas" title="Marcar / desmarcar todas las nuevas">☑</button></th><th>Fecha</th><th>Concepto del banco</th><th>Importe</th><th>Estado</th></tr></thead>
-        <tbody id="ext-body"></tbody>
+    <div class="ext-resumen" id="bx-resumen"></div>
+    <div class="day-wrap" id="bx-tabla-wrap" hidden>
+      <table class="day-table" id="bx-table">
+        <thead><tr><th>Fecha</th><th>Cuenta</th><th>Nombre</th><th>Concepto</th><th>Importe</th><th>Estado</th></tr></thead>
+        <tbody id="bx-body"></tbody>
       </table>
     </div>
     </div>
     <div class="modal-actions">
-      <div class="left"><button class="btn" id="ext-cancel">Cancelar</button></div>
-      <button class="btn primary" id="ext-save" disabled>Registrar</button>
+      <div class="left"><button class="btn" id="bx-cancel">Cancelar</button></div>
+      <button class="btn primary" id="bx-save" disabled>Registrar</button>
     </div>
   </div>
 </div>
