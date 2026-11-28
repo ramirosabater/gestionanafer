@@ -9203,6 +9203,7 @@
     var arr = document.getElementById('arranque'); if(arr) arr.hidden = true;   // ya se sabe si hay sesión
     document.getElementById('login-overlay').classList.toggle('show', !loggedIn);
     document.querySelector('.shell').hidden = !loggedIn;
+    if(!loggedIn) loginCaptcha();   // muestra "No soy un robot" si está configurado
   }
 
   // ---------- Inicio por áreas ----------
@@ -9260,6 +9261,7 @@
     var arr = document.getElementById('arranque'); if(arr) arr.hidden = true;   // ya se sabe si hay sesión
     document.getElementById('login-overlay').classList.toggle('show', !loggedIn);
     document.querySelector('.shell').hidden = !loggedIn;
+    if(!loggedIn) loginCaptcha();   // muestra "No soy un robot" si está configurado
   }
 
   function enterApp(){
@@ -9358,16 +9360,31 @@
     }, function(){ loginError('No se pudo verificar tu acceso. Probá de nuevo.'); return false; });
   }
 
+  // "No soy un robot" (Cloudflare Turnstile): solo si config.js tiene TURNSTILE_SITE_KEY
+  var _loginCaptcha = null;
+  function loginCaptcha(){
+    if(!_loginCaptcha) _loginCaptcha = window.CaptchaAnafer ? CaptchaAnafer.montar(document.getElementById('login-captcha'), {alResolver:function(){ document.getElementById('login-error').style.display = 'none'; }})
+      : {activo:false, token:function(){ return ''; }, reset:function(){}};
+    return _loginCaptcha;
+  }
   function tryLogin(){
     var pw = document.getElementById('login-password').value;
     if(loginModo==='email'){
       var email = document.getElementById('login-email').value.trim().toLowerCase();
       if(!email || !pw){ loginError('Ingresá tu email y tu contraseña.'); return; }
       if(!state.sb){ loginError('Sin conexión con la base.'); return; }
+      var cap = loginCaptcha();
+      if(cap.activo && !cap.token()){ loginError(cap.error || 'Esperá a que se complete "No soy un robot" (o tocalo) y volvé a intentar.'); return; }
       var btn = document.getElementById('login-btn');
       btn.disabled = true; btn.textContent = 'Ingresando…';
-      state.sb.auth.signInWithPassword({email:email, password:pw}).then(function(res){
-        if(res.error || !res.data || !res.data.session){ loginError('Email o contraseña incorrectos.'); return; }
+      var cred = {email:email, password:pw};
+      if(cap.activo) cred.options = {captchaToken: cap.token()};
+      state.sb.auth.signInWithPassword(cred).then(function(res){
+        if(res.error || !res.data || !res.data.session){
+          cap.reset();   // el token sirve para un solo intento
+          loginError(window.CaptchaAnafer && CaptchaAnafer.esErrorCaptcha(res.error) ? 'No se pudo verificar que no sos un robot. Resolvé el control y volvé a intentar.' : 'Email o contraseña incorrectos.');
+          return;
+        }
         // Los datos se cargaron al abrir la página, todavía sin sesión: se
         // recarga para traerlos ya como usuario logueado y entrar al inicio.
         return resolverSesion(res.data.session, {recargar:true});

@@ -179,6 +179,7 @@
       <label for="login-password">Contraseña</label>
       <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password">
     </div>
+    <div id="login-captcha" style="margin:0 0 12px;min-height:65px" hidden></div>
     <div id="login-error" style="display:none;color:#e1251b;font-size:12.5px;margin:-6px 0 12px"></div>
     <div class="modal-actions"><button class="btn primary" id="login-btn">Ingresar</button></div>
   </div>
@@ -270,6 +271,8 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="productos.js"></script>
+<script src="config.js"></script>
+<script src="turnstile.js"></script>
 <script>
 const SUPABASE_URL="https://sjhonbjphfacajftptgg.supabase.co";
 const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNqaG9uYmpwaGZhY2FqZnRwdGdnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzOTMyNjUsImV4cCI6MjEwMzk2OTI2NX0.KdKps-zzoT0IRJGzuAGZg_EFJ6lXCzRsqf2pm81x_ew";
@@ -305,15 +308,28 @@ async function sbFetch(url,opts){
 function showLoginError(msg){ const el=document.getElementById('login-error'); el.textContent=msg; el.style.display=''; }
 function setLoginBusy(busy){ const b=document.getElementById('login-btn'); b.disabled=busy; b.textContent=busy?'Ingresando…':'Ingresar'; }
 
+// "No soy un robot" (Cloudflare Turnstile): solo si config.js tiene TURNSTILE_SITE_KEY
+let _captcha=null;
+function loginCaptcha(){
+  if(!_captcha) _captcha = window.CaptchaAnafer ? CaptchaAnafer.montar(document.getElementById('login-captcha')) : {activo:false, token:()=>'', reset:()=>{}};
+  return _captcha;
+}
 function tryLogin(){
   const email=document.getElementById('login-email').value.trim().toLowerCase();
   const pw=document.getElementById('login-password').value;
   if(!email||!pw){ showLoginError('Ingresá tu email y tu contraseña.'); return; }
+  const cap=loginCaptcha();
+  if(cap.activo && !cap.token()){ showLoginError(cap.error||'Esperá a que se complete "No soy un robot" (o tocalo) y volvé a intentar.'); return; }
   document.getElementById('login-error').style.display='none';
   setLoginBusy(true);
-  sb.auth.signInWithPassword({email,password:pw}).then(function(res){
+  const cred={email,password:pw}; if(cap.activo) cred.options={captchaToken:cap.token()};
+  sb.auth.signInWithPassword(cred).then(function(res){
     setLoginBusy(false);
-    if(res.error||!res.data||!res.data.session){ showLoginError('Email o contraseña incorrectos.'); return; }
+    if(res.error||!res.data||!res.data.session){
+      cap.reset();
+      showLoginError(window.CaptchaAnafer && CaptchaAnafer.esErrorCaptcha(res.error) ? 'No se pudo verificar que no sos un robot. Resolvé el control y volvé a intentar.' : 'Email o contraseña incorrectos.');
+      return;
+    }
     onSession(res.data.session);
   }, function(){ setLoginBusy(false); showLoginError('No se pudo conectar. Probá de nuevo.'); });
 }
@@ -372,8 +388,8 @@ function registrarVozSifoncito(){
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', registrarVozSifoncito); else registrarVozSifoncito();
 sb.auth.getSession().then(function(res){
   const s=res&&res.data&&res.data.session;
-  if(s){ onSession(s); } else { document.getElementById('login-overlay').classList.add('show'); }
-}, function(){ document.getElementById('login-overlay').classList.add('show'); });
+  if(s){ onSession(s); } else { document.getElementById('login-overlay').classList.add('show'); loginCaptcha(); }
+}, function(){ document.getElementById('login-overlay').classList.add('show'); loginCaptcha(); });
 document.getElementById('login-btn').addEventListener('click', tryLogin);
 document.getElementById('login-password').addEventListener('keydown', function(e){ if(e.key==='Enter') tryLogin(); });
 document.getElementById('login-email').addEventListener('keydown', function(e){ if(e.key==='Enter') document.getElementById('login-password').focus(); });

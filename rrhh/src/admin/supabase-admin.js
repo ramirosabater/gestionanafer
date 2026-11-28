@@ -41,13 +41,20 @@ export async function sesionGuardada() {
   return true;
 }
 
-export async function loginAdmin(email, password) {
+export async function loginAdmin(email, password, captchaToken) {
+  const cuerpo = { email, password };
+  if (captchaToken) cuerpo.gotrue_meta_security = { captcha_token: captchaToken }; // "No soy un robot" (Turnstile)
   const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method: "POST",
     headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(cuerpo),
   });
-  if (!res.ok) throw new Error("Credenciales inválidas");
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    const e = new Error(/captcha/i.test(t) ? "captcha" : "Credenciales inválidas");
+    e.captcha = /captcha/i.test(t);
+    throw e;
+  }
   const d = await res.json();
   aplicarSesion(d);
   ADMIN_EMAIL = d.user?.email || email;

@@ -1087,6 +1087,8 @@
   #fm-impuestos-neto:not([hidden]) + #fm-monto-label{ display:block; margin-top:8px; }
   .fm-ivang{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
   .fm-ivang label{ display:block; }
+  .login-captcha{ margin:0 0 12px; min-height:65px; }
+  .login-captcha[hidden]{ display:none; }
   .liva-avisos{ font-size:12.5px; margin:6px 0 10px; line-height:1.6; }
   .liva-avisos .mal{ color:var(--danger); }
   #liva-table tr.liva-mal td{ background:color-mix(in srgb, var(--danger) 7%, transparent); }
@@ -3068,6 +3070,7 @@
       <label for="login-password">Contraseña</label>
       <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password">
     </div>
+    <div class="login-captcha" id="login-captcha" hidden></div>
     <div id="login-error" style="display:none; color:var(--danger); font-size:12.5px; margin:-6px 0 12px;">Contraseña incorrecta.</div>
     <div class="modal-actions"><div></div><button class="btn primary" id="login-btn">Ingresar</button></div>
     <a class="login-fichar" href="fichaje/">🕑 ¿Sos empleado? Fichá acá →</a>
@@ -3350,6 +3353,7 @@
   </div>
 </div>
 
+<script src="turnstile.js"></script>
 <script src="productos.js"></script>
 <script src="app.js"></script>
 <script src="calidad.js"></script>

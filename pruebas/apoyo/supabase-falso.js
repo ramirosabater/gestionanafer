@@ -77,6 +77,8 @@
           // renovar la sesión: la prueba puede poner el token nuevo en DB.__tokenRenovado
           refreshSession: function () { var s = sesion(); if (s && DB.__tokenRenovado) s.access_token = DB.__tokenRenovado; return Promise.resolve({ data: { session: s }, error: null }); },
           signInWithPassword: function (o) {
+            S.escrituras.push(["__login", String(o.email).toLowerCase(), o.options || {}]);
+            if (DB.__captchaObligatorio && !(o.options && o.options.captchaToken)) return Promise.resolve({ data: { session: null }, error: { message: "captcha verification process failed", code: "captcha_failed" } });
             var u = (DB.__cuentas || {})[String(o.email).toLowerCase()];
             if (u === undefined || u !== o.password) return Promise.resolve({ data: { session: null }, error: { message: "Invalid login credentials" } });
             try { localStorage.setItem(SESION_KEY, String(o.email).toLowerCase()); } catch (err) {}

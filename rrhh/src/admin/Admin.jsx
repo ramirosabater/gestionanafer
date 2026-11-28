@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { loginAdmin, logoutAdmin, getAdminEmail, sesionGuardada, permisoRRHH, salirAlLogin } from "./supabase-admin.js";
 import Empleados from "./Empleados.jsx";
 import Plantillas from "./Plantillas.jsx";
@@ -47,15 +47,26 @@ export default function Admin() {
     sesionGuardada().then((ok) => (ok ? habilitar() : null)).finally(() => setRevisando(false));
   }, []);
 
+  // "No soy un robot" de Cloudflare (solo si config.js tiene TURNSTILE_SITE_KEY)
+  const captchaRef = useRef(null);
+  const captcha = useRef(null);
+  useEffect(() => {
+    if (logueado || revisando || captcha.current || !captchaRef.current || !window.CaptchaAnafer) return;
+    captcha.current = window.CaptchaAnafer.montar(captchaRef.current);
+  });
+
   const entrar = async () => {
     setError(null);
     if (!email || !pass) return setError("Completá email y contraseña.");
+    const cap = captcha.current;
+    if (cap && cap.activo && !cap.token()) return setError(cap.error || "Esperá a que se complete \"No soy un robot\" (o tocalo) y volvé a intentar.");
     setEntrando(true);
     try {
-      await loginAdmin(email.trim(), pass);
+      await loginAdmin(email.trim(), pass, cap && cap.activo ? cap.token() : undefined);
       await habilitar();
-    } catch {
-      setError("Email o contraseña incorrectos.");
+    } catch (e) {
+      if (cap) cap.reset();
+      setError(e && e.captcha ? "No se pudo verificar que no sos un robot. Resolvé el control y volvé a intentar." : "Email o contraseña incorrectos.");
     } finally {
       setEntrando(false);
     }
@@ -89,6 +100,7 @@ export default function Admin() {
           <input value={pass} onChange={(e) => setPass(e.target.value)} type="password" placeholder="Contraseña" autoComplete="current-password"
             onKeyDown={(e) => e.key === "Enter" && entrar()}
             className="w-full mt-3 bg-[#f1f4f7] border border-[#cfd6dd] rounded-xl px-4 py-3 outline-none" />
+          <div ref={captchaRef} className="mt-3" style={{ minHeight: 65 }} />
           {error && <p className="text-[#e5484d] text-xs mt-2">{error}</p>}
           <button onClick={entrar} disabled={entrando} className="w-full mt-4 py-3 rounded-xl font-bold bg-[#e1251b] text-white disabled:opacity-50">
             {entrando ? "Entrando…" : "Entrar"}
