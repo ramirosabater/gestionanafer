@@ -98,7 +98,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // 3) Clave y modelo: solo del servidor
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
   if (!apiKey) return json({ error: 'La lectura automática no está configurada en el servidor.' }, 500);
-  const model = Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-4-5';
+  // Modelo: el del secreto ANTHROPIC_MODEL o, si no hay, el primero disponible de esta lista
+  // (si un modelo se da de baja, Anthropic responde 404 y se prueba el siguiente).
+  const modelos = (Deno.env.get('ANTHROPIC_MODEL') || '').trim()
+    ? [Deno.env.get('ANTHROPIC_MODEL')!.trim(), 'claude-sonnet-5-5', 'claude-sonnet-4-5']
+    : ['claude-sonnet-5-5', 'claude-sonnet-4-5', 'claude-opus-5-5'];
 
   const esPdf = mediaType === 'application/pdf';
   const prompt =
@@ -136,36 +140,49 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const workspace = Deno.env.get('ANTHROPIC_WORKSPACE_ID');
   if (workspace) headers['anthropic-workspace-id'] = workspace;
 
-  let resp: Response;
-  try {
-    resp = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model,
-        max_tokens: 4096,
-        messages: [{
-          role: 'user',
-          content: [
-            esPdf
-              ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: imagen } }
-              : { type: 'image', source: { type: 'base64', media_type: mediaType, data: imagen } },
-            { type: 'text', text: prompt },
-          ],
-        }],
-      }),
-    });
-  } catch (e) {
-    console.error('leer-factura: no se pudo contactar a Anthropic', e);
-    return json({ error: 'No se pudo contactar al servicio de lectura.' }, 502);
+  const cuerpo = (model: string) => JSON.stringify({
+    model,
+    max_tokens: 4096,
+    messages: [{
+      role: 'user',
+      content: [
+        esPdf
+          ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: imagen } }
+          : { type: 'image', source: { type: 'base64', media_type: mediaType, data: imagen } },
+        { type: 'text', text: prompt },
+      ],
+    }],
+  });
+
+  let resp: Response | null = null;
+  let detalle = '';
+  for (const model of [...new Set(modelos)]) {
+    try {
+      resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: cuerpo(model) });
+    } catch (e) {
+      console.error('leer-factura: no se pudo contactar a Anthropic', e);
+      return json({ error: 'No se pudo contactar al servicio de lectura.' }, 502);
+    }
+    if (resp.ok) break;
+    detalle = await resp.text();
+    console.error('leer-factura: Anthropic respondió', resp.status, 'modelo', model, detalle);
+    // modelo dado de baja o inexistente: probar el siguiente
+    if (resp.status === 404 || (resp.status === 400 && /model/i.test(detalle) && /not.?found|invalid|does not exist/i.test(detalle))) continue;
+    break;
   }
 
-  if (!resp.ok) {
-    // el detalle queda en los logs del servidor; al navegador solo va un mensaje general
-    console.error('leer-factura: Anthropic respondió', resp.status, await resp.text());
-    if (resp.status === 429) return json({ error: 'Demasiados pedidos por ahora.' }, 429);
-    if (resp.status === 401 || resp.status === 403) return json({ error: 'La clave de Anthropic del servidor no es válida.' }, 502);
-    return json({ error: 'El servicio de lectura no pudo procesar la factura.' }, 502);
+  if (!resp || !resp.ok) {
+    // al navegador va un motivo claro (sin datos sensibles); el detalle completo queda en los logs
+    const st = resp ? resp.status : 0;
+    let motivo = 'El servicio de lectura no pudo procesar la factura (código ' + st + ').';
+    if (st === 429) return json({ error: 'Demasiados pedidos por ahora. Probá en un minuto.' }, 429);
+    if (st === 401 || st === 403) motivo = 'La clave de Anthropic del servidor no es válida (ANTHROPIC_API_KEY en Supabase → Edge Functions → Secrets).';
+    else if (/credit balance|billing|insufficient/i.test(detalle)) motivo = 'La cuenta de Anthropic se quedó sin saldo: hay que cargar crédito en console.anthropic.com → Plans & Billing.';
+    else if (st === 404 || /model/i.test(detalle) && /not.?found/i.test(detalle)) motivo = 'El modelo de lectura no está disponible. Revisá el secreto ANTHROPIC_MODEL (o borralo para usar el de siempre).';
+    else if (st === 529 || /overloaded/i.test(detalle)) motivo = 'El servicio de lectura está saturado en este momento. Probá de nuevo en unos minutos.';
+    else if (st === 413 || /too large|too long|maximum/i.test(detalle)) motivo = 'El archivo es muy grande para leerlo. Probá con una foto o un PDF más chico.';
+    else if (st === 400 && /pdf|document|image/i.test(detalle)) motivo = 'El archivo no se pudo abrir (¿está dañado o protegido con contraseña?).';
+    return json({ error: motivo }, 502);
   }
 
   const out = await resp.json();
