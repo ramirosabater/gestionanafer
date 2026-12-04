@@ -602,26 +602,53 @@ function parseFacturacion(texto){
   const lineas=texto.split(/\r?\n/).filter(l=>l.trim());
   const enc=(lineas[0]||'').toUpperCase();
   if(!enc.includes('FECHA_DESDE') || !enc.includes('VENTA_BRUTA')) throw new Error('No parece un archivo de facturación (faltan FECHA_DESDE / VENTA_BRUTA en el encabezado).');
-  const num=(x)=>{ const v=parseFloat(String(x||'').trim().replace(',','.')); return isNaN(v)?0:v; };
-  const agg={}; const periodos=new Set(); let malas=0;
+  // Separador: ";" (archivo del sistema) o tabulación (si se abrió y se volvió a guardar con Excel)
+  const sep = lineas[0].includes('\t') ? '\t' : ';';
+  // Números: "1234.56", "1234,56", "$ 739.523.629,19". Si Excel lo guardó en castellano, un
+  // número con 3 decimales ("1397.382") queda como "1.397.382": se prueban las dos lecturas
+  // y se elige la que cierra (bruta ≈ cantidad × precio, neta ≈ bruta ÷ 1,21).
+  const cands=(x)=>{
+    let t=String(x==null?'':x).replace(/\$|\s/g,''); if(!t) return [0];
+    const neg=t.startsWith('-'); t=t.replace(/^-/,'');
+    let out;
+    if(t.includes(',')) out=[parseFloat(t.replace(/\./g,'').replace(',','.'))];
+    else if(/^\d{1,3}(\.\d{3})+$/.test(t)){ const n=parseFloat(t.replace(/\./g,'')); out=(t.split('.').length===2)?[parseFloat(t), n]:[n, n/1000]; }
+    else out=[parseFloat(t)];
+    return out.map(v=>isNaN(v)?0:(neg?-v:v));
+  };
+  const cerca=(cs, obj)=> (cs.length===1||!obj) ? cs[0] : cs.reduce((m,c)=> Math.abs(c-obj)<Math.abs(m-obj)?c:m, cs[0]);
+  const agg={}; const periodos=new Set(); let malas=0, total=null;
   for(let i=1;i<lineas.length;i++){
-    const c=lineas[i].split(';'); if(c.length<11){ malas++; continue; }
-    const f=c[0].trim().split('/'); if(f.length===3) periodos.add(f[2]+'-'+f[1].padStart(2,'0')+'-01');
+    const c=lineas[i].split(sep); if(c.length<11){ malas++; continue; }
+    if(!c[0].trim()){   // fila de total que agrega Excel: sirve para controlar
+      if(c[7].trim()||c[9].trim()) total={cantidad:cands(c[7])[0], venta_bruta:cands(c[9])[0]};
+      continue;
+    }
+    const f=c[0].trim().split('/'); if(f.length===3) periodos.add(f[2].trim()+'-'+f[1].trim().padStart(2,'0')+'-01');
     const desc=c[4].trim().toUpperCase();
-    const k=c[3].trim()+'|'+c[5].trim()+'|'+c[6].trim();
-    const e=agg[k]||(agg[k]={tipocli:c[3].trim(), tipocli_desc:desc, unidad:normU(desc), idproducto:c[5].trim(), producto:c[6].trim(), cantidad:0, venta_neta:0, venta_bruta:0});
-    e.cantidad+=num(c[7]); e.venta_neta+=num(c[10]); e.venta_bruta+=num(c[9]);
+    const idp=/^\d$/.test(c[5].trim()) ? c[5].trim().padStart(2,'0') : c[5].trim();   // "3" → "03" como en los meses anteriores
+    const k=c[3].trim()+'|'+idp+'|'+c[6].trim();
+    const e=agg[k]||(agg[k]={tipocli:c[3].trim(), tipocli_desc:desc, unidad:normU(desc), idproducto:idp, producto:c[6].trim(), cantidad:0, venta_neta:0, venta_bruta:0});
+    const q=cands(c[7])[0], pc=cands(c[8]), bc=cands(c[9]);
+    const b = bc.length===1 ? bc[0] : bc.reduce((m,x)=>{ const d=Math.min(...pc.map(p=>Math.abs(x-q*p))), dm=Math.min(...pc.map(p=>Math.abs(m-q*p))); return d<dm?x:m; }, bc[0]);
+    const n = cerca(cands(c[10]), b ? b/1.21 : 0);
+    e.cantidad+=q; e.venta_neta+=n; e.venta_bruta+=b;
   }
   const filas=Object.values(agg).filter(r=>r.cantidad||r.venta_bruta||r.venta_neta)
     .map(r=>({...r, venta_bruta:Math.round(r.venta_bruta*100)/100, venta_neta:Math.round(r.venta_neta*100)/100}));
   const porU={}; filas.forEach(r=>{ const u=porU[r.unidad]||(porU[r.unidad]={q:0,m:0}); u.q+=r.cantidad; u.m+=r.venta_bruta; });
-  return {filas, periodos:[...periodos], porU, malas};
+  // control contra el total del archivo (si lo trae)
+  let control=null;
+  if(total){ const tq=filas.reduce((s,r)=>s+r.cantidad,0), tm=filas.reduce((s,r)=>s+r.venta_bruta,0);
+    control={ok: Math.abs(tq-total.cantidad)<0.5 && Math.abs(tm-total.venta_bruta)<1, total}; }
+  return {filas, periodos:[...periodos], porU, malas, control};
 }
 async function importarFacturacion(file){
   const msg=$("factMsg"); msg.style.color="#5c6b78"; msg.textContent="Leyendo archivo…";
   const btn=$("factImport"); btn.disabled=true;
   try{
-    const {filas, periodos, porU, malas}=parseFacturacion(await leerTexto(file));
+    const {filas, periodos, porU, malas, control}=parseFacturacion(await leerTexto(file));
+    if(control && !control.ok) throw new Error("Los importes leídos no coinciden con el total del archivo ($"+Math.round(control.total.venta_bruta).toLocaleString('es-AR')+"). Bajá el archivo de nuevo del sistema sin abrirlo con Excel.");
     if(periodos.length!==1) throw new Error(periodos.length? "El archivo trae más de un mes ("+periodos.join(", ")+"). Subí un archivo por mes." : "No encontré la fecha (FECHA_DESDE) en el archivo.");
     if(!filas.length) throw new Error("El archivo no tiene ventas para cargar.");
     const periodo=periodos[0], mesIdx=+periodo.slice(5,7)-1, anio=periodo.slice(0,4), nom=MESES[mesIdx]+" "+anio;
@@ -629,7 +656,7 @@ async function importarFacturacion(file){
     const detalle=Object.entries(porU).sort((a,b)=>b[1].m-a[1].m)
       .map(([u,v])=>"  • "+u+": $"+Math.round(v.m).toLocaleString('es-AR')+" · "+Math.round(v.q).toLocaleString('es-AR')+" u.").join("\n");
     const ok=confirm("Cargar facturación de "+nom+"\n\n"+detalle+"\n\nTotal: $"+Math.round(totM).toLocaleString('es-AR')+" · "+Math.round(totQ).toLocaleString('es-AR')+" unidades"+
-      (malas?"\n("+malas+" fila(s) ilegibles quedaron afuera)":"")+"\n\nSi "+nom+" ya estaba cargado, se reemplaza. ¿Continuar?");
+      (malas?"\n("+malas+" fila(s) ilegibles quedaron afuera)":"")+(control&&control.ok?"\n✓ Coincide con el total del archivo.":"")+"\n\nSi "+nom+" ya estaba cargado, se reemplaza. ¿Continuar?");
     if(!ok){ msg.textContent="Carga cancelada."; return; }
     msg.textContent="Cargando "+nom+" en la base…";
     const res=await sbFetch(SUPABASE_URL+"/rest/v1/rpc/cargar_facturacion_mes",{method:"POST",headers:{...H(),"Content-Type":"application/json"},body:JSON.stringify({p_periodo:periodo,p_filas:filas})});

@@ -45,11 +45,17 @@ test("viaje que se repite: propone cargarlo los próximos 6 meses, sin feriados 
   await expect(card).toContainText("23 martes");
   // el día con el camión en otra ruta viene destildado
   await expect(card.locator(`input[value="${mas(fecha, 14)}"]`)).not.toBeChecked();
-  await expect(card.locator(`input[value="${mas(fecha, 7)}"]`)).toBeChecked();
+  // un martes cualquiera que no sea feriado fijo (esos vienen destildados, con razón)
+  const FERIADOS = ["01-01", "03-24", "04-02", "05-01", "05-25", "06-20", "07-09", "12-08", "12-25"];
+  const libre = [7, 28, 35, 42].map((d) => mas(fecha, d)).find((d) => !FERIADOS.includes(d.slice(5)));
+  await expect(card.locator(`input[value="${libre}"]`)).toBeChecked();
+  for (const d of [7, 28, 35, 42].map((x) => mas(fecha, x)).filter((d) => FERIADOS.includes(d.slice(5))))
+    await expect(card.locator(`input[value="${d}"]`)).not.toBeChecked();
   const marcados = await card.locator(".sug-dias input:checked").count();
   await expect(card.locator("button.pri")).toHaveText(`Cargar ${marcados} viajes`);
   // saco uno a mano
-  await card.locator(`input[value="${mas(fecha, 21)}"]`).uncheck();
+  const aSacar = [21, 49, 56].map((d) => mas(fecha, d)).find((d) => !FERIADOS.includes(d.slice(5)));
+  await card.locator(`input[value="${aSacar}"]`).uncheck();
   await expect(card.locator("button.pri")).toHaveText(`Cargar ${marcados - 1} viajes`);
   await card.locator("button.pri").click();
   await expect(card).toBeHidden();
@@ -58,7 +64,7 @@ test("viaje que se repite: propone cargarlo los próximos 6 meses, sin feriados 
   expect(nuevos.length).toBe(marcados - 1);
   expect(nuevos.every((t) => t.route_id === "norte" && t.truck === "13" && t.driver === "Juan" && new Date(t.date + "T12:00:00").getDay() === 2)).toBe(true);
   expect(nuevos.map((t) => t.date)).not.toContain(mas(fecha, 14));
-  expect(nuevos.map((t) => t.date)).not.toContain(mas(fecha, 21));
+  expect(nuevos.map((t) => t.date)).not.toContain(aSacar);
   const mem = (await escrituras(page, "ayudante_memoria")).map((x) => x[2]).pop();
   expect(mem).toMatchObject({ usuario: "admin@anafer.test", clave: "repetir:trips:norte", decision: "aceptada" });
 });
