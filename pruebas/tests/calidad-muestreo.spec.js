@@ -271,3 +271,47 @@ test("fichaje: con reclamos y muestreo ve las dos pestañas; por el link de Cali
   await page.click("[data-guardar-muestreo]");
   await expect(page.locator("[data-msg]")).toContainText("Temp. lavado");
 });
+
+// ---------- Tablero de Calidad (Indicadores) y Dashboards ----------
+test("Indicadores de Calidad: sección Muestreo diario con KPIs, barras por mes, desvíos por parámetro, ClO₂ y semanales", async ({ page }) => {
+  const errores = await abrirGestion(page, datos(), { email: "admin@anafer.test" });
+  await page.locator("#home-grid .area-card", { hasText: "Calidad" }).click();
+  await page.click("#tab-calidash");
+  await expect(page.locator("#cd-mu")).toBeVisible();
+  const k = page.locator("#cd-mu-kpis .cq-kpi");
+  await expect(k.nth(0)).toContainText("3");                                   // muestreos del período (sin el anulado)
+  await expect(k.nth(1)).toContainText("67%");                                 // 2 de 3 con algún valor fuera
+  await expect(k.nth(1)).toContainText("2 de 3 muestreos");
+  await expect(k.nth(3)).toContainText("67%");                                 // ClO₂ Dioxon en referencia: 2 de 3
+  await expect(k.nth(5)).toContainText("0");                                   // semanales atrasados: se midieron hace 5 días
+  await expect(page.locator("#cd-mu-evol .cq-vcol")).not.toHaveCount(0);
+  await expect(page.locator("#cd-mu-param")).toContainText("ClO₂ Dioxon");
+  await expect(page.locator("#cd-mu-param")).toContainText("1 / 3 · 33%");
+  await expect(page.locator("#cd-mu-semanal")).toContainText("Alimentación (agua de red)");
+  await expect(page.locator("#cd-mu-clo2 svg.mu-clo2 circle")).not.toHaveCount(0);
+  await expect(page.locator("#cd-mu-clo2-sub")).toContainText("fuera de referencia");
+  expect(errores).toEqual([]);
+});
+
+function diaDelMes(mesesAtras, dia) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - mesesAtras); d.setDate(dia); return iso(d); }
+test("Dashboards: tarjeta de muestreos con desvío, lecturas de Sifoncito y alerta en el resumen", async ({ page }) => {
+  const mu = [];
+  // 6 meses todo bien (10 por mes) y el mes pasado el ClO₂ bajo en 8 de 10; el último muestreo, el 20 del mes pasado
+  for (let m = 7; m >= 2; m--) for (let d = 1; d <= 10; d++) mu.push(mue(`a${m}_${d}`, diaDelMes(m, d)));
+  for (let d = 11; d <= 20; d++) mu.push(mue(`b${d}`, diaDelMes(1, d), d <= 18 ? { clo2_dioxon: 0.08 } : {}));
+  const db = datos({ calidad_muestreo: mu, calidad_reclamos: [{ id: "r1", numero: 1, fecha: diaDelMes(1, 5), producto: "B20A", estado: "Abierto" }], calidad_pac: [], tableros_opiniones: [] });
+  const errores = await abrirGestion(page, db, { email: "admin@anafer.test" });
+  await page.locator("#home-grid .area-card", { hasText: "Dashboards" }).click();
+  // Resumen: la tarjeta de Calidad menciona el muestreo y cuenta las alertas
+  await expect(page.locator(".tb-kpis-resumen")).toContainText("muestreo: 80% con desvío");
+  await expect(page.locator(".tb-kpis-resumen .cq-kpi", { hasText: "Calidad" })).toContainText("alerta");
+  await page.getByRole("button", { name: "🔬 Calidad" }).click();
+  const card = page.locator("#tb-contenido .cq-kpi", { hasText: "Muestreos con desvío" });
+  await expect(card).toContainText("80%");
+  await expect(card).toContainText("promedio de los 6 meses anteriores: 0%");
+  const lect = page.locator("#tb-contenido .tb-sif .tb-lect");
+  await expect(lect).toContainText("ClO₂ (Dioxon) estuvo fuera de referencia en el 80%");
+  await expect(lect).toContainText("no se carga hace");
+  await expect(lect).toContainText("el 80% de los muestreos tuvo algún valor fuera de referencia");
+  expect(errores).toEqual([]);
+});

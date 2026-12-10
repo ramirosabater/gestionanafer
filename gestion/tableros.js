@@ -271,8 +271,41 @@
       return { label: k, v: l.length, anio: esteAnio, sub: 'en ' + anio + ': ' + esteAnio + (det ? ' · ' + det : '') };
     }).sort(function (a, b) { return b.v - a.v; });
   }
+  // Muestreo diario (RO-0206): % con desvío del último mes completo, parámetros
+  // que fallan seguido y muestreo sin cargar. Usa calidad-muestreo.js.
+  function datosMuestreo() {
+    var Mu = window.Muestreo;
+    if (!Mu || !Mu.cargar) return Promise.resolve(null);
+    return Mu.cargar(true).then(function () {
+      if (!Mu.cargado() || !Mu.datos().filas.some(function (m) { return !m.anulado_en; })) return null;
+      var hoy = G.todayStr(), ymAct = hoy.slice(0, 7);
+      var meses = mesesHasta(ymAct, 8), ymUlt = meses[meses.length - 2], previos = meses.slice(0, 6);
+      var r = Mu.resumenMes(ymUlt), act = Mu.resumenMes(ymAct);
+      var prev = previos.map(function (ym) { return Mu.resumenMes(ym); }).filter(function (x) { return x.muestreos; });
+      var pctUlt = r.muestreos ? r.conDesvio / r.muestreos : null;
+      var pctPrev = prev.length ? prev.reduce(function (t, x) { return t + x.conDesvio / x.muestreos; }, 0) / prev.length : null;
+      var ult = Mu.ultimoMuestreo(), dias = ult ? G.difDias(ult, hoy) : null;
+      var atras = Mu.semanales().filter(function (x) { return x.atrasado; });
+      var fallan = r.parametros.filter(function (x) { return x.medidos >= 5 && x.fuera / x.medidos >= 0.3; }).sort(function (a, b) { return b.fuera / b.medidos - a.fuera / a.medidos; });
+      var L = [].concat(
+        fallan.slice(0, 2).map(function (x) {
+          return { ver: 'k:Muestreos con desvío', tono: 'mal', peso: 0.5 + x.fuera / x.medidos,
+            texto: 'En el muestreo diario, <b>' + esc(x.p.label) + '</b> estuvo fuera de referencia en el <b>' + fmtPct(x.fuera / x.medidos) + '</b> de las mediciones de ' + ymLargo(ymUlt) + ' (ref. ' + esc(x.p.ref) + ').' };
+        }),
+        dias != null && dias > 3 ? [{ ver: 'k:Muestreos con desvío', tono: 'mal', peso: 1 + Math.min(dias, 30) / 30,
+          texto: 'El <b>muestreo diario</b> no se carga hace <b>' + dias + ' días</b> (el último es del ' + ult.slice(8, 10) + '/' + ult.slice(5, 7) + ').' }] : [],
+        pctUlt != null && pctPrev != null && Math.abs(pctUlt - pctPrev) >= 0.15 ? [{ ver: 'k:Muestreos con desvío', tono: pctUlt > pctPrev ? 'mal' : 'bien', peso: Math.abs(pctUlt - pctPrev) * 2,
+          texto: 'En ' + ymLargo(ymUlt) + ', el <b>' + fmtPct(pctUlt) + '</b> de los muestreos tuvo algún valor fuera de referencia (el promedio de los meses anteriores era ' + fmtPct(pctPrev) + ').' }] : [],
+        pctUlt === 0 && r.muestreos ? [{ ver: 'k:Muestreos con desvío', tono: 'bien', peso: 0.4, texto: 'Los ' + r.muestreos + ' muestreos de ' + ymLargo(ymUlt) + ' dieron <b>todo dentro de referencia</b>.' }] : [],
+        atras.length ? [{ tono: 'mal', peso: 0.4, texto: 'Controles semanales del muestreo sin medir hace más de 8 días: <b>' + atras.map(function (x) { return esc(x.p.label + ' (' + x.p.corto + ')'); }).join(', ') + '</b>.' }] : []
+      );
+      return { ym: ymUlt, muestreos: r.muestreos, pct: pctUlt, pctPrev: pctPrev, enCurso: act.muestreos, diasSinCargar: dias, atrasados: atras.length,
+        parametros: r.parametros.filter(function (x) { return x.medidos; }).map(function (x) { return x.p.corto + ': ' + x.fuera + ' de ' + x.medidos + ' fuera'; }), lecturas: L };
+    }, function () { return null; });
+  }
   function datosCalidad() {
-    return Promise.all([G.fetchAllRows('calidad_reclamos'), G.fetchAllRows('calidad_pac')]).then(function (rs) {
+    return Promise.all([G.fetchAllRows('calidad_reclamos'), G.fetchAllRows('calidad_pac'), datosMuestreo()]).then(function (rs) {
+      var mu = rs[2];
       if (rs[0].error) throw new Error('Falta crear las tablas de Calidad (calidad.sql).');
       var rec = (rs[0].data || []).filter(function (r) { return !r.anulado_en && r.fecha; });
       var pac = (rs[1].data || []).filter(function (p) { return !p.anulado_en; });
@@ -302,10 +335,11 @@
         vencidas.length ? [{ ver: 'k:Con acción vencida', tono: 'mal', peso: 1 + vencidas.length * 0.1, texto: '<b>' + vencidas.length + ' acciones de mejora</b> tienen la acción vencida y siguen sin cerrar.' }] : (abiertas.length ? [{ ver: 'k:Acciones de mejora abiertas', tono: 'bien', peso: 0.3, texto: 'Las ' + abiertas.length + ' acciones de mejora abiertas están dentro de sus plazos.' }] : []),
         recAbiertos.length ? [{ tono: 'mal', peso: 0.6, texto: '<b>' + recAbiertos.length + ' reclamos</b> siguen abiertos hace más de una semana.' }] : [],
         conEf.length >= 3 ? [{ tono: conEf.every(function (p) { return p.eficacia_resultado === 'Efectiva'; }) ? 'bien' : 'info', peso: 0.3,
-          texto: 'De las acciones verificadas, el <b>' + fmtPct(conEf.filter(function (p) { return p.eficacia_resultado === 'Efectiva'; }).length / conEf.length) + '</b> fueron efectivas.' }] : []
+          texto: 'De las acciones verificadas, el <b>' + fmtPct(conEf.filter(function (p) { return p.eficacia_resultado === 'Efectiva'; }).length / conEf.length) + '</b> fueron efectivas.' }] : [],
+        mu ? mu.lecturas : []
       );
       var iAct = sr.length - 2;
-      return { serieRec: sr, serieJust: sj, porTipo: porTipo, totalRec: rec.length, porEnvase: porEnvase, porDesvio: porDesvio, abiertas: abiertas.length, vencidas: vencidas.length, pj: pj, lecturas: L,
+      return { serieRec: sr, serieJust: sj, porTipo: porTipo, totalRec: rec.length, porEnvase: porEnvase, porDesvio: porDesvio, abiertas: abiertas.length, vencidas: vencidas.length, pj: pj, lecturas: L, muestreo: mu,
         kpi: { recMes: sr[iAct].v, mes: sr[iAct].ym, prom6: promedio(sr.slice(iAct - 6, iAct).map(function (x) { return x.v; })) } };
     });
   }
@@ -518,7 +552,8 @@
       if (id === 'logistica') out.logistica = { viajes_por_mes: s(d.serieViajes), envios_sucursales_por_mes: s(d.serieEnvios), camiones_90_dias: r(d.porCamion), rutas_90_dias: r(d.porRuta), camiones_sin_viajes_30_dias: d.quietos.length, viajes_planificados_a_futuro: d.futuros, lecturas: lect };
       if (id === 'administracion') out.administracion = { gasto_por_mes: s(d.serieGasto), pagado_por_mes: s(d.seriePagado), gasto_por_area_90_dias: d.porArea.slice(0, 6).map(function (x) { return x.label + ': ' + Math.round(x.v) + ' (90 días anteriores: ' + Math.round(x.antes) + ')'; }),
         proveedores_90_dias: r(d.porProv), facturas_pendientes: d.pendientes, monto_pendiente: Math.round(d.pendTot), pendientes_mas_de_60_dias: d.viejas, saldo_hoy: Math.round(d.saldoHoy), saldo_proyectado: Math.round(d.saldoProy), lecturas: lect };
-      if (id === 'calidad') out.calidad = { reclamos_por_mes: s(d.serieRec), justificados_por_mes: s(d.serieJust), envase_justificados_90_dias: r(d.porEnvase), desvio_90_dias: r(d.porDesvio), nc_abiertas: d.abiertas, nc_vencidas: d.vencidas, lecturas: lect };
+      if (id === 'calidad') out.calidad = { reclamos_por_mes: s(d.serieRec), justificados_por_mes: s(d.serieJust), envase_justificados_90_dias: r(d.porEnvase), desvio_90_dias: r(d.porDesvio), nc_abiertas: d.abiertas, nc_vencidas: d.vencidas, lecturas: lect,
+        muestreo_diario: d.muestreo ? { mes: d.muestreo.ym, muestreos: d.muestreo.muestreos, porcentaje_con_desvio: d.muestreo.pct, promedio_6_meses_anteriores: d.muestreo.pctPrev, dias_sin_cargar: d.muestreo.diasSinCargar, controles_semanales_atrasados: d.muestreo.atrasados, desvios_por_parametro: d.muestreo.parametros } : null };
       if (id === 'comercial') out.comercial = { facturacion_real_por_mes: s(d.serieReal), presupuesto_por_mes: s(d.seriePresu), cumplimiento_acumulado_anio: d.cumpl, crecimiento_vs_anio_anterior: d.crec, unidades_negocio_anio: (d.porUnidad || []).map(function (u) { return u.label + ': real ' + Math.round(u.v) + ' / presupuesto ' + Math.round(u.presu); }), altas_3_meses: d.altas, bajas_3_meses: d.bajas, lecturas: lect };
       if (id === 'rrhh') out.rrhh = { empleados_activos: d.activos, entradas_por_mes: s(d.serieEnt), llegadas_tarde_por_mes: s(d.serieTarde), porcentaje_tarde_por_mes: s(d.seriePct), sectores_30_dias: (d.porSector || []).slice(0, 6).map(function (x) { return x.label + ': ' + x.v + ' tardes de ' + x.total + ' entradas'; }), turnos_sin_salida_7_dias: d.sinSalida, lecturas: lect };
     });
@@ -592,6 +627,7 @@
           kpiCard({ c: MAL, ico: '🔎', lab: 'Justificados (90 días)', val: d.pj != null ? fmtPct(d.pj) : '—', vc: d.pj != null ? MAL : GRIS, sub: 'de los reclamos ya controlados' }) +
           kpiCard({ c: AMBAR, ico: '📋', lab: 'Acciones de mejora abiertas', val: d.abiertas, sub: 'sin cerrar' }) +
           kpiCard({ c: d.vencidas ? MAL : OK, ico: d.vencidas ? '⚠️' : '✅', lab: 'Con acción vencida', val: d.vencidas, vc: d.vencidas ? MAL : OK }) +
+          (d.muestreo ? kpiCardMuestreo(d.muestreo) : '') +
         '</div>' + sifPanel('calidad', d.lecturas) +
         panel('Reclamos por mes', 'En rojo, la parte que resultó justificada · últimos 24 meses', NAVY, barrasMes(d.serieRec, { color: '#cfd6dd',
           etiq: function (x, i) { return x.v + (d.serieJust[i].v ? '<span style="color:' + MAL + '"> · ' + d.serieJust[i].v + '</span>' : ''); } }), { scroll: true, full: true, legend: '<span><i style="background:#cfd6dd"></i>Reclamos</span><span><i style="background:' + MAL + '"></i>Justificados</span>' }) +
@@ -627,6 +663,14 @@
         '<div class="tb-link"><a class="cq-chip tb-chip-claro" href="fichaje/admin.html">Abrir el panel de RR.HH. →</a></div>';
     },
   };
+  // Muestreo diario: % con algún valor fuera de referencia en el último mes completo
+  function kpiCardMuestreo(mu) {
+    var malo = mu.pct != null && mu.pctPrev != null ? mu.pct > mu.pctPrev + 0.05 : mu.pct > 0.3;
+    var c = mu.pct == null ? GRIS : (mu.pct === 0 ? OK : (malo ? AMBAR : CELESTE));
+    var comp = mu.pctPrev != null ? 'promedio de los 6 meses anteriores: ' + fmtPct(mu.pctPrev) : 'sin meses anteriores para comparar';
+    return kpiCard({ c: c, ico: '🧪', lab: 'Muestreos con desvío (' + ymLargo(mu.ym) + ')', val: mu.pct != null ? fmtPct(mu.pct) : '—', vc: mu.pct == null ? GRIS : (malo ? '#b45309' : null),
+      sub: (mu.muestreos ? mu.muestreos + ' muestreos · ' : 'sin muestreos · ') + comp });
+  }
   function panelTipos(d) {
     return panel('Reclamos totales por tipo', 'Toda la historia (' + fmtN(d.totalRec || 0) + ' reclamos) · según lo que reclamó el cliente', CELESTE,
       ranking(d.porTipo || [], CELESTE, { max: 10 }), { full: true });
@@ -647,7 +691,7 @@
         var val, sub;
         if (m.id === 'logistica') { val = fmtN(d.kpi.viajesMes) + ' viajes'; sub = ymLargo(d.kpi.mes) + ' · ' + variacion(d.kpi.viajesMes, d.kpi.prom6, null).txt; }
         if (m.id === 'administracion') { val = fmtPlata(d.kpi.gastoMes); sub = 'gasto de ' + ymLargo(d.kpi.mes) + ' · ' + variacion(d.kpi.gastoMes, d.kpi.prom6, false).txt; }
-        if (m.id === 'calidad') { val = fmtN(d.kpi.recMes) + ' reclamos'; sub = ymLargo(d.kpi.mes) + ' · ' + d.vencidas + ' acciones vencidas'; }
+        if (m.id === 'calidad') { val = fmtN(d.kpi.recMes) + ' reclamos'; sub = ymLargo(d.kpi.mes) + ' · ' + d.vencidas + ' acciones vencidas' + (d.muestreo && d.muestreo.pct != null ? ' · muestreo: ' + fmtPct(d.muestreo.pct) + ' con desvío' : ''); }
         if (m.id === 'comercial') { val = d.cumpl != null ? fmtPct(d.cumpl, 1) : '—'; sub = 'del presupuesto ' + d.ultimoYm.slice(0, 4) + ' · ' + fmtPlata(d.realAc); }
         if (m.id === 'rrhh') { val = d.kpi.pctMes.toFixed(1).replace('.', ',') + '% tarde'; sub = d.activos + ' empleados · ' + ymLargo(d.kpi.mes); }
         tarjetas += kpiCard({ c: sem, ico: m.icono, lab: m.label + (mal ? ' · ' + mal + ' alerta' + (mal > 1 ? 's' : '') : ' · sin alertas'), val: val, sub: sub, ir: m.id, irLabel: m.label });

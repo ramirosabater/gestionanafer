@@ -1207,6 +1207,13 @@
   .mu-check button:disabled{ cursor:default; opacity:.8; }
   .mu-aviso{ margin:10px 0 4px; padding:8px 12px; border-radius:10px; font-size:13px; background:var(--mu-amar-fondo); border:1px solid var(--mu-amar); color:var(--mu-amar-tinta); }
   .mu-aviso[hidden]{ display:none; }
+  .mu-sem{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--cq-line,#e3e8ed); font-size:12.5px; }
+  .mu-sem:first-child{ border-top:0; }
+  .mu-sem span{ display:block; color:var(--cq-muted,#94a1ab); font-size:11.5px; }
+  .mu-sem-v{ text-align:right; font-weight:800; white-space:nowrap; }
+  .mu-sem-v small{ display:block; font-weight:500; font-size:10.5px; }
+  svg.mu-clo2{ display:block; }
+  .mu-sin-desv{ margin-top:12px; padding-top:10px; border-top:1px solid var(--cq-line,#e3e8ed); font-size:12px; color:#16a34a; }
   .mu-ref-box input[type=number]{ width:80px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
   .mu-ref-box input[type=text]{ width:100%; min-width:110px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
 </style>
@@ -2061,6 +2068,33 @@
       <section class="cq-card cq-panel">
         <div class="cq-ph"><div><h2 style="--a:#e1251b">Acciones vencidas</h2><p>Acciones de mejora sin cerrar con la fecha límite pasada (todas, no solo el período)</p></div></div>
         <div class="cq-scrollx"><table class="cq-table" id="cd-vencidas"></table></div>
+      </section>
+    </div>
+
+    <!-- Muestreo diario (RO-0206): lo dibuja calidad-muestreo.js (Muestreo.dash) -->
+    <div id="cd-mu" hidden>
+      <h3 class="cq-sec">Muestreo diario <span style="font-weight:500;font-size:12.5px;color:var(--cq-muted)">RO-0206 · no le aplican los filtros de producto ni origen</span></h3>
+      <div class="cq-kpis" id="cd-mu-kpis"></div>
+      <div class="cq-grid cq-g32">
+        <section class="cq-card cq-panel">
+          <div class="cq-ph"><div><h2 style="--a:#16a34a">Muestreos por mes</h2><p>Sin desvíos y con algún valor fuera de referencia</p></div>
+            <div class="cq-legend"><span><i style="background:#16a34a"></i>Sin desvíos</span><span><i style="background:#f59e0b"></i>Con desvíos</span></div></div>
+          <div class="cq-scrollx"><div id="cd-mu-evol"></div></div>
+        </section>
+        <section class="cq-card cq-panel">
+          <div class="cq-ph"><div><h2 style="--a:#d48f00">Controles semanales</h2><p>Última medición, a hoy (se esperan cada 7 días)</p></div></div>
+          <div id="cd-mu-semanal"></div>
+        </section>
+      </div>
+      <section class="cq-card cq-panel cq-full">
+        <div class="cq-ph"><div><h2 style="--a:#f59e0b">Desvíos por parámetro</h2><p>Veces fuera de referencia sobre las veces que se midió, en el período</p></div>
+          <div class="cq-legend"><span><i style="background:#cfd6dd"></i>Medido</span><span><i style="background:#f59e0b"></i>Fuera de referencia</span></div></div>
+        <div id="cd-mu-param"></div>
+      </section>
+      <section class="cq-card cq-panel cq-full">
+        <div class="cq-ph"><div><h2 style="--a:#2ba9e0">Dióxido de cloro (ClO₂) por mes</h2><p id="cd-mu-clo2-sub">Promedio mensual · la franja verde es la referencia</p></div>
+          <div class="cq-legend"><span><i style="background:#223c7e"></i>Dioxon</span><span><i style="background:#2ba9e0"></i>Fotómetro</span><span><i style="background:rgba(22,163,74,.18)"></i>Referencia</span></div></div>
+        <div class="cq-scrollx"><div id="cd-mu-clo2"></div></div>
       </section>
     </div>
   </div>

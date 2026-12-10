@@ -469,6 +469,146 @@
     return box;
   }
 
+  // ---------------- Estadísticas (tablero de Calidad y Dashboards) ----------------
+  function vigentes() { return M.filas.filter(function (m) { return !anulado(m) && m.fecha; }); }
+  function ultimoMuestreo() { return vigentes().reduce(function (a, m) { return !a || m.fecha > a ? m.fecha : a; }, ''); }
+  // Controles semanales: última vez que se midieron (a hoy)
+  function semanales() {
+    var vig = vigentes();
+    return cat().filter(function (p) { return grupoDe(p.grupo).frecuencia === 'Semanal'; }).map(function (p) {
+      var u = vig.filter(function (m) { return MP.evaluar(p, valores(m)[p.clave]) !== 'sd'; }).reduce(function (a, m) { return !a || m.fecha > a ? m.fecha : a; }, '');
+      var d = u ? G.difDias(u, hoy()) : null;
+      return { p: p, ultima: u, dias: d, atrasado: d == null || d > 8 };
+    });
+  }
+  // Por parámetro: medidos, fuera, promedio (de los numéricos)
+  function porParametro(lista) {
+    return cat().map(function (p) {
+      var med = 0, fu = 0, nums = [];
+      lista.forEach(function (m) {
+        var v = valores(m)[p.clave], e = MP.evaluar(p, v);
+        if (e === 'sd') return;
+        med++; if (e === 'fuera') fu++;
+        if (typeof v === 'number') nums.push(v);
+      });
+      return { p: p, medidos: med, fuera: fu, prom: nums.length ? nums.reduce(function (a, b) { return a + b; }, 0) / nums.length : null, nums: nums };
+    });
+  }
+  function enMeses(m, anio, desde, hasta) {
+    var a = Number(String(m.fecha).slice(0, 4)), mes = Number(String(m.fecha).slice(5, 7));
+    return a === Number(anio) && mes >= desde && mes <= hasta;
+  }
+  // Resumen de un mes (YYYY-MM) para Dashboards
+  function resumenMes(ym) {
+    var l = vigentes().filter(function (m) { return String(m.fecha).slice(0, 7) === ym; });
+    return { muestreos: l.length, conDesvio: l.filter(function (m) { return fuera(m).length; }).length, parametros: porParametro(l) };
+  }
+
+  // Sección "Muestreo diario" del tablero Indicadores de Calidad (calidad.js la
+  // llama al final de renderDash con el período y sus helpers de dibujo).
+  var AMAR = '#f59e0b', VERDE = '#16a34a', GRIS = '#94a1ab';
+  function dash(F, H) {
+    var box = $('cd-mu');
+    if (!box) return;
+    if (!M.cargado) { cargar().then(function () { if (M.cargado) dash(F, H); }); return; }
+    if (M.sinTabla || !vigentes().length) { box.hidden = true; return; }
+    box.hidden = false;
+    var pctTxt = function (a, b) { return b ? Math.round(a / b * 100) + '%' : '—'; };
+    var lista = vigentes().filter(function (m) { return enMeses(m, F.anio, F.desde, F.hasta); });
+    var conF = lista.filter(function (m) { return fuera(m).length; });
+    var pp = porParametro(lista).filter(function (x) { return x.medidos; });
+    var peor = pp.filter(function (x) { return x.fuera; }).sort(function (a, b) { return b.fuera / b.medidos - a.fuera / a.medidos || b.fuera - a.fuera; })[0];
+    var dio = pp.find(function (x) { return x.p.clave === 'clo2_dioxon'; });
+    var ult = ultimoMuestreo(), dUlt = ult ? G.difDias(ult, hoy()) : null;
+    var sem = semanales(), atras = sem.filter(function (x) { return x.atrasado; });
+    var mesesN = 0; for (var k = F.desde; k <= F.hasta; k++) if (lista.some(function (m) { return Number(String(m.fecha).slice(5, 7)) === k; })) mesesN++;
+    $('cd-mu-kpis').innerHTML = [
+      H.kpiCard({ c: '#0d9488', ico: '🧪', lab: 'Muestreos del período', val: lista.length.toLocaleString('es-AR'), sub: mesesN ? 'Promedio ' + Math.round(lista.length / mesesN) + ' por mes' : 'Sin muestreos en el período' }),
+      H.kpiCard({ c: AMAR, ico: '⚠️', lab: 'Con algún valor fuera', val: pctTxt(conF.length, lista.length), vc: conF.length ? '#b45309' : VERDE, sub: conF.length + ' de ' + lista.length + ' muestreos', extra: lista.length && !conF.length ? H.tag('Todo en referencia', true) : '' }),
+      H.kpiCard({ c: '#d48f00', ico: '📉', lab: 'Parámetro que más falla', val: peor ? esc(peor.p.corto) : '—', vc: peor ? '#b45309' : VERDE, sub: peor ? peor.fuera + ' de ' + peor.medidos + ' mediciones (' + pctTxt(peor.fuera, peor.medidos) + ') · ref. ' + esc(peor.p.ref) : 'Ninguno fuera de referencia' }),
+      H.kpiCard({ c: '#2ba9e0', ico: '💧', lab: 'ClO₂ Dioxon en referencia', val: dio ? pctTxt(dio.medidos - dio.fuera, dio.medidos) : '—', vc: dio ? (dio.fuera / dio.medidos > 0.2 ? '#b45309' : VERDE) : GRIS, sub: dio && dio.prom != null ? 'Promedio ' + MP.mostrar(dio.p, Math.round(dio.prom * 100) / 100) + ' ppm · ref. ' + esc(dio.p.ref) : '' }),
+      H.kpiCard({ c: '#3456a8', ico: '📅', lab: 'Último muestreo', val: ult ? fmtFecha(ult) : '—', vc: dUlt != null && dUlt > 2 ? '#b45309' : null, sub: dUlt == null ? '' : dUlt === 0 ? 'Hoy' : dUlt === 1 ? 'Ayer' : 'Hace ' + dUlt + ' días' }),
+      H.kpiCard({ c: '#8b5cf6', ico: '🗓️', lab: 'Semanales atrasados', val: atras.length, vc: atras.length ? '#b45309' : VERDE, sub: atras.length ? 'Sin medir hace más de 8 días' : 'Al día', extra: atras.length ? '' : H.tag('Al día', true) }),
+    ].join('');
+    var lab = $('cd-mu-kpis').querySelector('.cq-kpi:nth-child(3) .val'); if (lab) lab.style.fontSize = '20px';
+
+    // Barras por mes: sin desvíos (verde) / con desvíos (amarillo)
+    var Hpx = 180, meses = [];
+    for (var mm = F.desde; mm <= F.hasta; mm++) meses.push(mm);
+    var porMes = meses.map(function (mm) { var l = lista.filter(function (m) { return Number(String(m.fecha).slice(5, 7)) === mm; }); return { mm: mm, total: l.length, f: l.filter(function (m) { return fuera(m).length; }).length }; });
+    var maxV = Math.max.apply(null, porMes.map(function (x) { return x.total; }).concat([1])) * 1.12;
+    var ev = '<div class="cq-vchart" style="min-width:' + (meses.length * 42) + 'px">';
+    [0.25, 0.5, 0.75, 1].forEach(function (f) { ev += '<div class="cq-vgrid" style="bottom:' + (f * Hpx + 30) + 'px"></div>'; });
+    ev += '<div class="cq-vcols">';
+    porMes.forEach(function (x) {
+      var h = x.total / maxV * Hpx, ok = x.total - x.f;
+      var seg = function (v, c) { return v ? '<div style="height:' + (v / x.total * h) + 'px;background:' + c + '"></div>' : ''; };
+      ev += '<div class="cq-vcol" title="' + esc(MESES[x.mm - 1] + ' ' + F.anio + '\nMuestreos: ' + x.total + '\nSin desvíos: ' + ok + '\nCon desvíos: ' + x.f) + '"><div class="cq-vplot" style="height:' + Hpx + 'px">' +
+        (x.total ? '<div class="cq-vlab" style="bottom:' + (h + 6) + 'px">' + x.total + '</div>' : '') +
+        '<div class="cq-vstack" style="height:' + h + 'px">' + seg(x.f, AMAR) + seg(ok, VERDE) + '</div></div><div class="cq-vx">' + H.MES_CORTO[x.mm - 1] + '</div></div>';
+    });
+    $('cd-mu-evol').innerHTML = lista.length ? ev + '</div></div>' : '<div class="cq-empty">Sin muestreos en el período.</div>';
+
+    // Controles semanales (a hoy)
+    $('cd-mu-semanal').innerHTML = sem.length ? sem.map(function (x) {
+      var c = x.atrasado ? '#b45309' : VERDE;
+      return '<div class="mu-sem"><div><b>' + esc(grupoDe(x.p.grupo).label) + '</b><span>' + esc(x.p.label) + '</span></div>' +
+        '<div class="mu-sem-v" style="color:' + c + '">' + (x.ultima ? fmtFecha(x.ultima) + '<small>' + (x.dias === 0 ? 'hoy' : 'hace ' + x.dias + ' día' + (x.dias === 1 ? '' : 's')) + '</small>' : 'Nunca') + '</div></div>';
+    }).join('') : '<div class="cq-empty">No hay controles semanales activos.</div>';
+
+    // Desvíos por parámetro (ordenado por % fuera)
+    var conDesv = pp.filter(function (x) { return x.fuera; }), sinDesv = pp.filter(function (x) { return !x.fuera; });
+    H.ranking('cd-mu-param', conDesv.sort(function (a, b) { return b.fuera / b.medidos - a.fuera / a.medidos || b.medidos - a.medidos; }).map(function (x) {
+      return { label: x.p.corto + (x.p.unidad ? ' (' + x.p.unidad + ')' : ''), total: x.medidos, parte: x.fuera, sub: 'ref. ' + x.p.ref + (x.prom != null ? ' · promedio ' + MP.mostrar(x.p, Math.round(x.prom * 100) / 100) : '') };
+    }), AMAR, function (x) { return x.parte + ' / ' + x.total + ' · ' + pctTxt(x.parte, x.total); });
+    if (!conDesv.length) $('cd-mu-param').innerHTML = lista.length ? '<div class="cq-empty">Ningún parámetro quedó fuera de referencia en el período. 👌</div>' : '<div class="cq-empty">Sin muestreos en el período.</div>';
+    if (sinDesv.length && conDesv.length) $('cd-mu-param').insertAdjacentHTML('beforeend', '<div class="mu-sin-desv">✓ Sin desvíos en el período: ' + sinDesv.map(function (x) { return esc(x.p.corto); }).join(' · ') + '</div>');
+
+    // ClO₂ por mes: promedios contra la franja de referencia
+    var cd = cat().find(function (p) { return p.clave === 'clo2_dioxon'; }), cf = cat().find(function (p) { return p.clave === 'clo2_fotometro'; });
+    var series = [cd, cf].filter(Boolean).map(function (p, i) {
+      return { p: p, color: i ? '#2ba9e0' : '#223c7e', pts: meses.map(function (mm) {
+        var v = lista.filter(function (m) { return Number(String(m.fecha).slice(5, 7)) === mm; }).map(function (m) { return valores(m)[p.clave]; }).filter(function (v) { return typeof v === 'number'; });
+        return v.length ? { mm: mm, v: v.reduce(function (a, b) { return a + b; }, 0) / v.length, n: v.length, f: v.filter(function (x) { return MP.evaluar(p, x) === 'fuera'; }).length } : null;
+      }) };
+    });
+    var todos = [].concat.apply([], series.map(function (s) { return s.pts.filter(Boolean).map(function (x) { return x.v; }); }));
+    if (!todos.length || !cd) { $('cd-mu-clo2').innerHTML = '<div class="cq-empty">Sin mediciones de ClO₂ en el período.</div>'; }
+    else {
+      // ancho del panel (sin deformar textos ni puntos); con muchos meses, scroll
+      var anchoPanel = ($('cd-mu-clo2').parentNode && $('cd-mu-clo2').parentNode.clientWidth) || 0;
+      var W = Math.max(meses.length * 64, anchoPanel - 4, 320), Hh = 200, pl = 40, pr = 12, pt = 14, pb = 26;
+      var ymax = Math.max.apply(null, todos.concat([cd.max != null ? cd.max * 1.15 : 0, 0.05])) * 1.1;
+      var x = function (i) { return pl + (i + 0.5) * (W - pl - pr) / meses.length; };
+      var y = function (v) { return pt + (1 - v / ymax) * (Hh - pt - pb); };
+      var svg = '<svg class="mu-clo2" viewBox="0 0 ' + W + ' ' + Hh + '" width="' + W + '" height="' + Hh + '" role="img" aria-label="ClO₂ promedio por mes">';
+      if (cd.min != null || cd.max != null) {
+        var yTop = y(cd.max != null ? cd.max : ymax), yBot = y(cd.min != null ? cd.min : 0);
+        svg += '<rect x="' + pl + '" y="' + yTop.toFixed(1) + '" width="' + (W - pl - pr) + '" height="' + (yBot - yTop).toFixed(1) + '" fill="rgba(22,163,74,.14)"/>';
+        [cd.min, cd.max].forEach(function (v) { if (v != null) svg += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="#16a34a" stroke-dasharray="4 3" stroke-width="1"/><text x="' + (pl - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="#16a34a">' + String(v).replace('.', ',') + '</text>'; });
+      }
+      meses.forEach(function (mm, i) { svg += '<text x="' + x(i).toFixed(1) + '" y="' + (Hh - 8) + '" text-anchor="middle" font-size="10.5" fill="#94a1ab">' + H.MES_CORTO[mm - 1] + '</text>'; });
+      series.forEach(function (s) {
+        var tramo = [];
+        var flush = function () { if (tramo.length > 1) svg += '<polyline fill="none" stroke="' + s.color + '" stroke-width="2" points="' + tramo.join(' ') + '"/>'; tramo = []; };
+        s.pts.forEach(function (q, i) { if (q) tramo.push(x(i).toFixed(1) + ',' + y(q.v).toFixed(1)); else flush(); });
+        flush();
+        s.pts.forEach(function (q, i) {
+          if (!q) return;
+          var fueraProm = MP.evaluar(s.p, q.v) === 'fuera';
+          svg += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(q.v).toFixed(1) + '" r="4" fill="' + (fueraProm ? AMAR : s.color) + '" stroke="' + s.color + '" stroke-width="1.5"><title>' + esc(s.p.label + ' · ' + MESES[q.mm - 1] + ': promedio ' + MP.mostrar(s.p, Math.round(q.v * 1000) / 1000) + ' ppm (' + q.n + ' mediciones, ' + q.f + ' fuera de referencia)') + '</title></circle>';
+        });
+      });
+      svg += '</svg>';
+      $('cd-mu-clo2').innerHTML = svg;
+    }
+    var subs = series.map(function (s) {
+      var n = 0, f = 0; s.pts.forEach(function (q) { if (q) { n += q.n; f += q.f; } });
+      return n ? s.p.label.replace(/^ClO₂ \((.*)\)$/, '$1') + ': ' + pctTxt(f, n) + ' fuera de referencia' : '';
+    }).filter(Boolean);
+    $('cd-mu-clo2-sub').textContent = 'Promedio mensual · la franja verde es la referencia' + (subs.length ? ' · en el período, ' + subs.join('; ') : '');
+  }
+
   // ---------------- Entrada a la pestaña ----------------
   function mostrar() {
     if (!M.cargado) render();
@@ -482,7 +622,9 @@
 
   window.Muestreo = { mostrar: mostrar, abrir: abrir, boxReferencias: boxReferencias, recargar: function () { return cargar(true); },
     // para Dashboards / indicadores
-    datos: function () { return { filas: M.filas.slice(), catalogo: cat() }; } };
+    datos: function () { return { filas: M.filas.slice(), catalogo: cat() }; },
+    dash: dash, cargar: cargar, cargado: function () { return M.cargado && !M.sinTabla; },
+    resumenMes: resumenMes, semanales: semanales, ultimoMuestreo: ultimoMuestreo };
   // Si la app ya abrió esta pestaña antes de que cargara este archivo (perfil
   // que entra directo al muestreo), se muestra ahora.
   if (G.vista() === 'muestreo' && !$('view-muestreo').hidden) mostrar();

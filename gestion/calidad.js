@@ -805,6 +805,8 @@
         return '<tr class="link" data-pac="' + esc(p.id) + '"><td><b>' + esc(codigoPac(p)) + '</b></td><td style="max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(p.hallazgo) + '">' + esc(p.hallazgo) + '</td>' +
           '<td>' + esc(p.resp_accion || p.resp_correccion || '—') + '</td><td class="num">' + fmtFecha(f) + '</td><td class="num" style="color:' + MAL + ';font-weight:800">' + G.difDias(f, hoyS) + ' días</td></tr>';
       }).join('') + '</tbody>' : '<tbody><tr><td class="cq-empty">No hay acciones vencidas. 👌</td></tr></tbody>';
+    // Muestreo diario (RO-0206): lo dibuja calidad-muestreo.js con los mismos helpers
+    if (window.Muestreo && window.Muestreo.dash) window.Muestreo.dash({ anio: FD.anio, desde: FD.desde, hasta: FD.hasta }, { kpiCard: kpiCard, ranking: ranking, tag: tag, MES_CORTO: MES_CORTO });
   }
   $('cd-vencidas').addEventListener('click', function (e) { var tr = e.target.closest('tr[data-pac]'); if (tr) abrirPac(tr.dataset.pac); });
   $('cd-anio').addEventListener('change', function () { FD.anio = Number(this.value); renderDash(); });
