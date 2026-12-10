@@ -126,7 +126,7 @@
   function celda(p, m) {
     var v = valores(m)[p.clave], e = MP.evaluar(p, v);
     if (e === 'sd') return '<td class="mu-v mu-sd">·</td>';
-    return '<td class="mu-v' + (e === 'fuera' ? ' mu-fuera' : '') + '"' + (e === 'fuera' ? ' title="Fuera de referencia (' + esc(p.ref) + ')"' : '') + '>' + esc(MP.mostrar(p, v)) + '</td>';
+    return '<td class="mu-v' + (e === 'fuera' ? ' mu-fuera' : ' mu-ok') + '"' + (e === 'fuera' ? ' title="Fuera de referencia (' + esc(p.ref) + ')"' : '') + '>' + esc(MP.mostrar(p, v)) + '</td>';
   }
   function renderTabla(l) {
     var c = cat();

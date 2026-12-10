@@ -62,6 +62,9 @@ test("muestreo diario: planilla con lo fuera de referencia en rojo, KPIs, filtro
   await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveText("0,08");
   // fuera de referencia en amarillo, no en rojo
   await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveCSS("background-color", "rgb(254, 243, 199)");
+  // dentro de la referencia en verde; lo no medido sin color
+  await expect(page.locator('#mu-body tr[data-id="m1"] td.mu-ok').first()).toHaveCSS("background-color", "rgb(220, 252, 231)");
+  await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-sd').first()).not.toHaveCSS("background-color", "rgb(220, 252, 231)");
   await expect(page.locator('#mu-body tr[data-id="m1"] td.mu-fuera')).toHaveCount(0);
   await expect(page.locator('#mu-body tr[data-id="m3"] .mu-falta-obs')).toHaveCount(1);   // fuera y sin observación
   await expect(page.locator('#mu-body tr[data-id="m2"] .mu-obs')).toContainText("📝");
@@ -110,6 +113,7 @@ test("muestreo nuevo: lote del día, valor fuera en rojo, pide observación ante
   await expect(page.locator("#mu-aviso")).toContainText("Temp. lavado");
   await page.fill('[data-k="enjuague1_gotas"]', "9");
   await expect(page.locator('.mu-campo:has([data-k="enjuague1_gotas"])')).toHaveClass(/ok/);
+  await expect(page.locator('[data-k="enjuague1_gotas"]')).toHaveCSS("background-color", "rgb(220, 252, 231)");
   await page.fill('[data-k="clo2_dioxon"]', "0,1x");
   await expect(page.locator('[data-k="clo2_dioxon"]')).toHaveClass(/mu-invalido/);
   await page.fill('[data-k="clo2_dioxon"]', "0,15");
@@ -233,6 +237,7 @@ test("fichaje: el operario carga el muestreo del día; lo fuera se ve en rojo y 
   await expect(page.locator('[data-k="enjuague1_gotas"]')).toHaveCSS("background-color", "rgb(254, 243, 199)");
   await page.fill('[data-k="clo2_dioxon"]', "0,12");
   await expect(page.locator('[data-param="clo2_dioxon"]')).toHaveAttribute("data-estado", "ok");
+  await expect(page.locator('[data-k="clo2_dioxon"]')).toHaveCSS("background-color", "rgb(220, 252, 231)");
   await page.click("[data-todo-conforme]");
   await page.locator('[data-param="filtro_estado"] button[data-v="no"]').click();
   await expect(page.locator("[data-fuera]")).toContainText("1º enj.");

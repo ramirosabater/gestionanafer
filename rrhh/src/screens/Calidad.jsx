@@ -342,7 +342,7 @@ function MuestreoDiario({ empleado, pin, permisos, onRefrescar }) {
                     </div>
                   ) : (
                     <input value={raw} onChange={(ev) => setV(p.clave, ev.target.value)} inputMode="decimal" autoComplete="off" maxLength={10} placeholder="—"
-                      className={`w-24 shrink-0 text-right rounded-lg px-2.5 py-2 text-sm outline-none border ${e === "mal" ? "border-[#e5484d] bg-[#fdecec] text-[#e5484d] font-bold" : e === "fuera" ? "border-[#f59e0b] bg-[#fef3c7] text-[#92400e] font-bold" : e === "ok" ? "border-[#16a34a] bg-[#f1f4f7]" : "border-[#cfd6dd] bg-[#f1f4f7]"}`} data-k={p.clave} />
+                      className={`w-24 shrink-0 text-right rounded-lg px-2.5 py-2 text-sm outline-none border ${e === "mal" ? "border-[#e5484d] bg-[#fdecec] text-[#e5484d] font-bold" : e === "fuera" ? "border-[#f59e0b] bg-[#fef3c7] text-[#92400e] font-bold" : e === "ok" ? "border-[#16a34a] bg-[#dcfce7] text-[#166534] font-semibold" : "border-[#cfd6dd] bg-[#f1f4f7]"}`} data-k={p.clave} />
                   )}
                 </div>
               );

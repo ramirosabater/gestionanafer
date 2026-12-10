@@ -1169,7 +1169,9 @@
   .mu-table td.mu-v{ text-align:center; font-family:"IBM Plex Mono",monospace; }
   .mu-table td.mu-sd{ color:var(--muted); }
   /* fuera de referencia = amarillo (el rojo queda para errores de tipeo) */
-  #view-muestreo, #muestreo-modal{ --mu-amar:#f59e0b; --mu-amar-fondo:#fef3c7; --mu-amar-tinta:#92400e; }
+  #view-muestreo, #muestreo-modal{ --mu-amar:#f59e0b; --mu-amar-fondo:#fef3c7; --mu-amar-tinta:#92400e; --mu-verde:#16a34a; --mu-verde-fondo:#dcfce7; --mu-verde-tinta:#166534; }
+  /* dentro de la referencia = verde */
+  .mu-table td.mu-ok{ background:var(--mu-verde-fondo); color:var(--mu-verde-tinta); }
   .mu-table td.mu-fuera, .mu-fuera-txt{ color:var(--mu-amar-tinta); font-weight:700; }
   .mu-table td.mu-fuera{ background:var(--mu-amar-fondo); }
   .mu-table tr.mu-fila-fuera td:first-child{ box-shadow:inset 3px 0 0 var(--mu-amar); }
@@ -1192,7 +1194,7 @@
   .mu-campo label{ font-size:12.5px; flex:1; min-width:0; }
   .mu-campo label small{ display:block; color:var(--muted); font-size:10.5px; }
   .mu-campo input.mu-num{ width:96px; text-align:right; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--ink); font-family:"IBM Plex Mono",monospace; }
-  .mu-campo.ok input.mu-num{ border-color:rgba(22,163,74,.6); }
+  .mu-campo.ok input.mu-num{ border-color:var(--mu-verde); background:var(--mu-verde-fondo); color:var(--mu-verde-tinta); font-weight:600; }
   .mu-campo.fuera input.mu-num{ border-color:var(--mu-amar); background:var(--mu-amar-fondo); color:var(--mu-amar-tinta); font-weight:700; }
   .mu-campo.fuera label{ color:var(--mu-amar-tinta); font-weight:600; }
   .mu-campo input.mu-num.mu-invalido{ border-color:var(--danger); outline:2px dashed var(--danger); }
@@ -1962,7 +1964,7 @@
         <tbody id="mu-resumen-body"></tbody>
       </table>
     </div>
-    <div class="cq-nota">ⓘ En amarillo, lo que quedó fuera de la referencia (se cambia en ⚙ → Calidad). Un punto (·) es "no se midió" (la s/d de la planilla). 📱 = lo cargó el operario desde el fichaje.</div>
+    <div class="cq-nota">ⓘ En verde, lo que está dentro de la referencia; en amarillo, lo que quedó fuera (se cambia en ⚙ → Calidad). Un punto (·) es "no se midió" (la s/d de la planilla). 📱 = lo cargó el operario desde el fichaje.</div>
   </div>
 
   <div id="view-calidash" class="cq" hidden>
