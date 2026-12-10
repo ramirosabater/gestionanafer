@@ -1168,16 +1168,19 @@
   .mu-table th.mu-p{ text-align:center; }
   .mu-table td.mu-v{ text-align:center; font-family:"IBM Plex Mono",monospace; }
   .mu-table td.mu-sd{ color:var(--muted); }
-  .mu-table td.mu-fuera, .mu-fuera-txt{ color:var(--danger); font-weight:700; }
-  .mu-table td.mu-fuera{ background:rgba(229,72,77,.12); }
-  .mu-table tr.mu-fila-fuera td:first-child{ box-shadow:inset 3px 0 0 var(--danger); }
+  /* fuera de referencia = amarillo (el rojo queda para errores de tipeo) */
+  #view-muestreo, #muestreo-modal{ --mu-amar:#f59e0b; --mu-amar-fondo:#fef3c7; --mu-amar-tinta:#92400e; }
+  .mu-table td.mu-fuera, .mu-fuera-txt{ color:var(--mu-amar-tinta); font-weight:700; }
+  .mu-table td.mu-fuera{ background:var(--mu-amar-fondo); }
+  .mu-table tr.mu-fila-fuera td:first-child{ box-shadow:inset 3px 0 0 var(--mu-amar); }
+  #mu-kpis .kpi-tile.alerta::before{ background:var(--mu-amar); }
   .mu-table tbody tr{ cursor:pointer; }
   /* con permiso Ver se puede abrir el muestreo (la ventana queda de solo lectura) para leer las observaciones */
   body.tab-readonly table.day-table.mu-table tr.day-row{ pointer-events:auto; cursor:pointer; }
   .mu-falta-obs{ color:#b9820b; }
   .mu-spark .mu-banda{ fill:rgba(22,163,74,.12); }
   .mu-spark .mu-linea{ fill:none; stroke:var(--area-color, #7c3aed); stroke-width:1.5; }
-  .mu-spark .mu-dot-fuera{ fill:var(--danger); }
+  .mu-spark .mu-dot-fuera{ fill:var(--mu-amar); stroke:var(--mu-amar-tinta); stroke-width:.6; }
   .mu-campos-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0; }
   .mu-campos{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
   @media (max-width:760px){ .mu-campos{ grid-template-columns:minmax(0,1fr); } }
@@ -1190,17 +1193,17 @@
   .mu-campo label small{ display:block; color:var(--muted); font-size:10.5px; }
   .mu-campo input.mu-num{ width:96px; text-align:right; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--ink); font-family:"IBM Plex Mono",monospace; }
   .mu-campo.ok input.mu-num{ border-color:rgba(22,163,74,.6); }
-  .mu-campo.fuera input.mu-num{ border-color:var(--danger); background:rgba(229,72,77,.08); color:var(--danger); font-weight:700; }
-  .mu-campo.fuera label{ color:var(--danger); }
+  .mu-campo.fuera input.mu-num{ border-color:var(--mu-amar); background:var(--mu-amar-fondo); color:var(--mu-amar-tinta); font-weight:700; }
+  .mu-campo.fuera label{ color:var(--mu-amar-tinta); font-weight:600; }
   .mu-campo input.mu-num.mu-invalido{ border-color:var(--danger); outline:2px dashed var(--danger); }
   .mu-check{ display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; flex-shrink:0; }
   .mu-check button{ border:0; background:var(--surface); color:var(--ink-2); font-size:11.5px; padding:5px 8px; cursor:pointer; }
   .mu-check button + button{ border-left:1px solid var(--border); }
   .mu-check button.on[data-v=""]{ background:var(--surface-2); color:var(--ink); font-weight:600; }
   .mu-check button.on[data-v="ok"]{ background:#16a34a; color:#fff; font-weight:600; }
-  .mu-check button.on[data-v="no"]{ background:var(--danger); color:#fff; font-weight:600; }
+  .mu-check button.on[data-v="no"]{ background:var(--mu-amar); color:#3b2a00; font-weight:700; }
   .mu-check button:disabled{ cursor:default; opacity:.8; }
-  .mu-aviso{ margin:10px 0 4px; padding:8px 12px; border-radius:10px; font-size:13px; background:rgba(229,72,77,.08); border:1px solid rgba(229,72,77,.35); color:#9b1c20; }
+  .mu-aviso{ margin:10px 0 4px; padding:8px 12px; border-radius:10px; font-size:13px; background:var(--mu-amar-fondo); border:1px solid var(--mu-amar); color:var(--mu-amar-tinta); }
   .mu-aviso[hidden]{ display:none; }
   .mu-ref-box input[type=number]{ width:80px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
   .mu-ref-box input[type=text]{ width:100%; min-width:110px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
@@ -1959,7 +1962,7 @@
         <tbody id="mu-resumen-body"></tbody>
       </table>
     </div>
-    <div class="cq-nota">ⓘ En rojo, lo que quedó fuera de la referencia (se cambia en ⚙ → Calidad). Un punto (·) es "no se midió" (la s/d de la planilla). 📱 = lo cargó el operario desde el fichaje.</div>
+    <div class="cq-nota">ⓘ En amarillo, lo que quedó fuera de la referencia (se cambia en ⚙ → Calidad). Un punto (·) es "no se midió" (la s/d de la planilla). 📱 = lo cargó el operario desde el fichaje.</div>
   </div>
 
   <div id="view-calidash" class="cq" hidden>

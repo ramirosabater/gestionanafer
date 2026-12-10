@@ -11,7 +11,7 @@ const MP = (typeof window !== "undefined" && window.MuestreoParametros) || globa
 //  * "Mis acciones de mejora": las que tiene asignadas como responsable; completa
 //    los puntos 2 (riesgo y causa), 3 (corrección) y 4 (acción correctiva).
 //  * "Muestreo diario" (RO-0206): el operario carga el muestreo del día (agua,
-//    lavado de sifones, ClO₂, presiones…). Lo fuera de referencia se ve en rojo
+//    lavado de sifones, ClO₂, presiones…). Lo fuera de referencia se ve en amarillo
 //    y pide anotar qué se hizo. Lo sigue Calidad desde Gestión.
 
 // Listas de siempre (si Calidad nunca las editó en Gestión → ⚙ → Calidad)
@@ -291,13 +291,13 @@ function MuestreoDiario({ empleado, pin, permisos, onRefrescar }) {
         <p className="text-4xl mb-2">✅</p>
         <p className="text-base font-bold">Muestreo del {fFecha(listo.fecha)} cargado</p>
         {listo.fuera.length > 0
-          ? <p className="text-sm text-[#e5484d] mt-1">Quedó fuera de referencia: {listo.fuera.join(", ")}. Calidad ya lo ve.</p>
+          ? <p className="text-sm text-[#92400e] mt-1">Quedó fuera de referencia: {listo.fuera.join(", ")}. Calidad ya lo ve.</p>
           : <p className="text-sm text-[#5c6b78] mt-1">Todo dentro de la referencia. Desde acá lo sigue Calidad.</p>}
         <button onClick={() => { setListo(null); setD(vacio()); setAvisado(false); }} className="mt-5 w-full py-3 rounded-xl font-bold text-sm bg-[#7c3aed] text-white">Cargar otro muestreo</button>
       </div>
     );
   }
-  const btnCls = (on, tono) => `px-2 py-1.5 text-[11px] font-semibold ${on ? (tono === "no" ? "bg-[#e5484d] text-white" : tono === "ok" ? "bg-[#16a34a] text-white" : "bg-[#e3e8ed] text-[#1f2d38]") : "bg-white text-[#5c6b78]"}`;
+  const btnCls = (on, tono) => `px-2 py-1.5 text-[11px] font-semibold ${on ? (tono === "no" ? "bg-[#f59e0b] text-[#3b2a00]" : tono === "ok" ? "bg-[#16a34a] text-white" : "bg-[#e3e8ed] text-[#1f2d38]") : "bg-white text-[#5c6b78]"}`;
   return (
     <div data-form-muestreo>
       <div className="flex items-baseline justify-between mb-2">
@@ -331,7 +331,7 @@ function MuestreoDiario({ empleado, pin, permisos, onRefrescar }) {
               return (
                 <div key={p.clave} className="flex items-center justify-between gap-2 py-1.5 border-t border-dashed border-[#e3e8ed] first-of-type:border-t-0" data-param={p.clave} data-estado={e}>
                   <div className="min-w-0">
-                    <p className={`text-[13px] leading-tight ${e === "fuera" || e === "mal" ? "text-[#e5484d] font-semibold" : ""}`}>{p.label}{p.unidad ? <span className="text-[#94a1ab] font-normal"> {p.unidad}</span> : null}</p>
+                    <p className={`text-[13px] leading-tight ${e === "mal" ? "text-[#e5484d] font-semibold" : e === "fuera" ? "text-[#92400e] font-semibold" : ""}`}>{p.label}{p.unidad ? <span className="text-[#94a1ab] font-normal"> {p.unidad}</span> : null}</p>
                     <p className="text-[10px] text-[#94a1ab]">ref. {p.ref}</p>
                   </div>
                   {p.tipo === "check" ? (
@@ -342,7 +342,7 @@ function MuestreoDiario({ empleado, pin, permisos, onRefrescar }) {
                     </div>
                   ) : (
                     <input value={raw} onChange={(ev) => setV(p.clave, ev.target.value)} inputMode="decimal" autoComplete="off" maxLength={10} placeholder="—"
-                      className={`w-24 shrink-0 text-right rounded-lg px-2.5 py-2 text-sm outline-none border ${e === "fuera" || e === "mal" ? "border-[#e5484d] bg-[#fdecec] text-[#e5484d] font-bold" : e === "ok" ? "border-[#16a34a] bg-[#f1f4f7]" : "border-[#cfd6dd] bg-[#f1f4f7]"}`} data-k={p.clave} />
+                      className={`w-24 shrink-0 text-right rounded-lg px-2.5 py-2 text-sm outline-none border ${e === "mal" ? "border-[#e5484d] bg-[#fdecec] text-[#e5484d] font-bold" : e === "fuera" ? "border-[#f59e0b] bg-[#fef3c7] text-[#92400e] font-bold" : e === "ok" ? "border-[#16a34a] bg-[#f1f4f7]" : "border-[#cfd6dd] bg-[#f1f4f7]"}`} data-k={p.clave} />
                   )}
                 </div>
               );
@@ -350,7 +350,7 @@ function MuestreoDiario({ empleado, pin, permisos, onRefrescar }) {
           </div>
         );
       })}
-      {fuera.length > 0 && <p className="text-xs rounded-lg px-2.5 py-2 mt-3 bg-[#fdecec] text-[#9b1c20]" data-fuera>⚠ Fuera de referencia: <b>{fuera.map((p) => p.corto).join(", ")}</b> — anotá qué se hizo.</p>}
+      {fuera.length > 0 && <p className="text-xs rounded-lg px-2.5 py-2 mt-3 bg-[#fef3c7] border border-[#f59e0b] text-[#92400e]" data-fuera>⚠ Fuera de referencia: <b>{fuera.map((p) => p.corto).join(", ")}</b> — anotá qué se hizo.</p>}
       <div className="mt-2">
         <label className={labelCls}>Observaciones</label>
         <textarea value={d.observaciones} onChange={(e) => setD((x) => ({ ...x, observaciones: e.target.value }))} rows={3} maxLength={2000}

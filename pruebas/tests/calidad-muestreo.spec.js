@@ -60,6 +60,8 @@ test("muestreo diario: planilla con lo fuera de referencia en rojo, KPIs, filtro
   // ClO₂ 0,08 del m3 en rojo; el m1 sin desvíos
   await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveCount(1);
   await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveText("0,08");
+  // fuera de referencia en amarillo, no en rojo
+  await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveCSS("background-color", "rgb(254, 243, 199)");
   await expect(page.locator('#mu-body tr[data-id="m1"] td.mu-fuera')).toHaveCount(0);
   await expect(page.locator('#mu-body tr[data-id="m3"] .mu-falta-obs')).toHaveCount(1);   // fuera y sin observación
   await expect(page.locator('#mu-body tr[data-id="m2"] .mu-obs')).toContainText("📝");
@@ -104,6 +106,7 @@ test("muestreo nuevo: lote del día, valor fuera en rojo, pide observación ante
   await page.fill("#mu-resp", "GOMEZ ANA");
   await page.fill('[data-k="lavado_temp"]', "60");
   await expect(page.locator('.mu-campo:has([data-k="lavado_temp"])')).toHaveClass(/fuera/);
+  await expect(page.locator('[data-k="lavado_temp"]')).toHaveCSS("background-color", "rgb(254, 243, 199)");
   await expect(page.locator("#mu-aviso")).toContainText("Temp. lavado");
   await page.fill('[data-k="enjuague1_gotas"]', "9");
   await expect(page.locator('.mu-campo:has([data-k="enjuague1_gotas"])')).toHaveClass(/ok/);
@@ -227,6 +230,7 @@ test("fichaje: el operario carga el muestreo del día; lo fuera se ve en rojo y 
   await page.fill('[data-k="lavado_temp"]', "70");
   await page.fill('[data-k="enjuague1_gotas"]', "7");
   await expect(page.locator('[data-param="enjuague1_gotas"]')).toHaveAttribute("data-estado", "fuera");
+  await expect(page.locator('[data-k="enjuague1_gotas"]')).toHaveCSS("background-color", "rgb(254, 243, 199)");
   await page.fill('[data-k="clo2_dioxon"]', "0,12");
   await expect(page.locator('[data-param="clo2_dioxon"]')).toHaveAttribute("data-estado", "ok");
   await page.click("[data-todo-conforme]");

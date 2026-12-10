@@ -429,7 +429,7 @@
     var box = document.createElement('div'); box.className = 'cal-lista mu-ref-box'; box.dataset.lista = 'muestreo_parametros';
     function pintar() {
       var c = MP.catalogo(M.ajustes), editable = puede();
-      box.innerHTML = '<h4>Muestreo diario: valores de referencia <span style="font-weight:400;text-transform:none;">· RO-0206 rev. ' + MP.REVISION + ' · lo que queda fuera se marca en rojo</span></h4>' +
+      box.innerHTML = '<h4>Muestreo diario: valores de referencia <span style="font-weight:400;text-transform:none;">· RO-0206 rev. ' + MP.REVISION + ' · lo que queda fuera se marca en amarillo</span></h4>' +
         '<div class="cal-personal"><table><thead><tr><th>Parámetro</th><th>Tipo</th><th class="c">Mínimo</th><th class="c">Máximo</th><th>Referencia (texto)</th><th class="c">Se mide</th></tr></thead><tbody>' +
         c.map(function (p) {
           return '<tr data-k="' + p.clave + '"><td>' + esc(p.label) + ' <span class="fm-hint">' + esc(grupoDe(p.grupo).label) + '</span></td><td>' + (p.tipo === 'num' ? 'Número' + unidad(p) : 'Conforme / No') + '</td>' +

@@ -16,6 +16,8 @@
 
    Los límites y la referencia se pueden cambiar en Gestión → ⚙ → Calidad
    (calidad_listas id 'muestreo_parametros' = [{clave, min, max, ref, activo}]).
+   Lo fuera de referencia se marca en AMARILLO (pedido de Calidad); el rojo
+   queda solo para un número mal escrito.
    ===================================================================== */
 (function (raiz) {
   'use strict';
