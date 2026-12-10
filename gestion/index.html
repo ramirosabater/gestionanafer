@@ -521,6 +521,9 @@
   .acc-aviso.suave{background:var(--surface-2); border-color:var(--border);}
   .acc-link{border:none; background:transparent; color:var(--accent); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; padding:0 4px; text-decoration:underline;}
   .acc-tabla-wrap{border:1px solid var(--border); border-radius:12px; overflow:auto;}
+  .rs-activo{display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600;}
+  .rs-env{display:flex; gap:10px; padding:6px 0; border-top:1px solid var(--border); font-size:12.5px;}
+  .rs-env:first-child{border-top:0;} .rs-env b.ok{color:#16a34a;} .rs-env b.mal{color:var(--danger);}
   .acc-tabla{width:100%; border-collapse:collapse; font-size:13px;}
   .acc-tabla th{text-align:left; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); background:var(--surface-2); padding:9px 12px; white-space:nowrap;}
   .acc-tabla td{padding:9px 12px; border-top:1px solid var(--border); vertical-align:middle;}
@@ -3136,6 +3139,7 @@
             <button type="button" data-acc="usuarios" class="on">👤 Usuarios <span class="acc-n" id="acc-n-usuarios"></span></button>
             <button type="button" data-acc="perfiles">🔑 Perfiles</button>
             <button type="button" data-acc="drive">📁 Archivos en Drive</button>
+            <button type="button" data-acc="resumen">📧 Resumen semanal</button>
           </div>
 
           <section data-accsec="usuarios">
@@ -3167,6 +3171,26 @@
             <div class="sub" style="margin-bottom:10px;">Todos los adjuntos (facturas, proveedores, fotos de Calidad, legajos) se guardan en la unidad compartida <b>Gestión Anafer</b>, con una carpeta por módulo. Cada uno los abre desde la app según su perfil.</div>
             <div class="sub" id="adj-mig-msg"></div>
             <button class="btn" id="adj-mig-btn" hidden>Pasar los adjuntos viejos a la unidad compartida</button>
+          </div>
+          </section>
+
+          <!-- Resumen semanal por mail (resumen-semanal.js + función resumen-semanal) -->
+          <section data-accsec="resumen" hidden>
+          <div class="usuarios-box" id="rs-box">
+            <h4>Resumen semanal por mail</h4>
+            <div class="sub" style="margin-bottom:10px;">Todos los <b>viernes a las 9:00</b> sale un mail con los indicadores más importantes de cada módulo (Logística, Administración, Calidad, Comercial y RR.HH.) y lo que dice Sifoncito. Sale desde el Gmail de la empresa.</div>
+            <div class="acc-aviso" id="rs-aviso" hidden></div>
+            <label class="rs-activo"><input type="checkbox" id="rs-activo" checked> Enviarlo todos los viernes a las 9:00</label>
+            <div class="field" style="margin-top:10px;"><label for="rs-para">Quiénes lo reciben <span class="fm-hint">(un email por renglón o separados por coma)</span></label>
+              <textarea id="rs-para" rows="4" placeholder="gerencia@empresa.com.ar"></textarea></div>
+            <div class="sub" id="rs-msg" style="min-height:18px;"></div>
+            <div class="addrow" style="gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn primary" id="rs-guardar">Guardar</button>
+              <button type="button" class="btn" id="rs-vista">👁 Ver cómo queda</button>
+              <button type="button" class="btn" id="rs-prueba">✉ Enviarme una prueba</button>
+            </div>
+            <h4 style="margin-top:18px;">Últimos envíos</h4>
+            <div id="rs-envios" class="sub">—</div>
           </div>
           </section>
 
@@ -3507,6 +3531,7 @@
 <script src="calidad.js"></script>
 <script src="muestreo-parametros.js"></script>
 <script src="calidad-muestreo.js"></script>
+<script src="resumen-semanal.js"></script>
 <script src="compras-seguimiento.js"></script>
 <script src="tableros.js"></script>
 <script src="ayuda.js" defer></script>
