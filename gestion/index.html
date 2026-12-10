@@ -1158,6 +1158,52 @@
   .cal-personal td.c{ text-align:center; }
   .cal-personal select{ font-size:12.5px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
   body.cal-recepcion #rq-fbar, body.cal-recepcion #rq-csv, body.cal-recepcion [data-limpiar="rq"], body.cal-recepcion #rq-table thead{ display:none !important; }
+  /* Calidad › Muestreo diario (calidad-muestreo.js) */
+  .mu-modos{ display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .mu-modos button{ border:0; background:var(--surface); color:var(--ink-2); font-size:12.5px; padding:7px 12px; cursor:pointer; }
+  .mu-modos button.active{ background:var(--area-color, #7c3aed); color:#fff; font-weight:600; }
+  .mu-table th, .mu-table td{ font-size:12px; }
+  .mu-table thead tr.mu-grupos th{ text-align:center; background:var(--surface-2); border-left:1px solid var(--border); font-size:10.5px; }
+  .mu-table th small, .mu-resumen small.mu-sub{ display:block; font-weight:400; color:var(--muted); font-size:10px; text-transform:none; letter-spacing:0; }
+  .mu-table th.mu-p{ text-align:center; }
+  .mu-table td.mu-v{ text-align:center; font-family:"IBM Plex Mono",monospace; }
+  .mu-table td.mu-sd{ color:var(--muted); }
+  .mu-table td.mu-fuera, .mu-fuera-txt{ color:var(--danger); font-weight:700; }
+  .mu-table td.mu-fuera{ background:rgba(229,72,77,.12); }
+  .mu-table tr.mu-fila-fuera td:first-child{ box-shadow:inset 3px 0 0 var(--danger); }
+  .mu-table tbody tr{ cursor:pointer; }
+  /* con permiso Ver se puede abrir el muestreo (la ventana queda de solo lectura) para leer las observaciones */
+  body.tab-readonly table.day-table.mu-table tr.day-row{ pointer-events:auto; cursor:pointer; }
+  .mu-falta-obs{ color:#b9820b; }
+  .mu-spark .mu-banda{ fill:rgba(22,163,74,.12); }
+  .mu-spark .mu-linea{ fill:none; stroke:var(--area-color, #7c3aed); stroke-width:1.5; }
+  .mu-spark .mu-dot-fuera{ fill:var(--danger); }
+  .mu-campos-top{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 0; }
+  .mu-campos{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+  @media (max-width:760px){ .mu-campos{ grid-template-columns:minmax(0,1fr); } }
+  .mu-grupo{ border:1px solid var(--border); border-radius:12px; padding:6px 10px 8px; margin:0; min-width:0; }
+  .mu-grupo legend{ font-size:12px; font-weight:700; padding:0 4px; }
+  .mu-frec{ font-weight:500; font-size:10.5px; color:var(--muted); background:var(--surface-2); border-radius:6px; padding:1px 6px; margin-left:4px; }
+  .mu-campo{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px dashed var(--border); }
+  .mu-campo:first-of-type{ border-top:0; }
+  .mu-campo label{ font-size:12.5px; flex:1; min-width:0; }
+  .mu-campo label small{ display:block; color:var(--muted); font-size:10.5px; }
+  .mu-campo input.mu-num{ width:96px; text-align:right; padding:6px 8px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--ink); font-family:"IBM Plex Mono",monospace; }
+  .mu-campo.ok input.mu-num{ border-color:rgba(22,163,74,.6); }
+  .mu-campo.fuera input.mu-num{ border-color:var(--danger); background:rgba(229,72,77,.08); color:var(--danger); font-weight:700; }
+  .mu-campo.fuera label{ color:var(--danger); }
+  .mu-campo input.mu-num.mu-invalido{ border-color:var(--danger); outline:2px dashed var(--danger); }
+  .mu-check{ display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; flex-shrink:0; }
+  .mu-check button{ border:0; background:var(--surface); color:var(--ink-2); font-size:11.5px; padding:5px 8px; cursor:pointer; }
+  .mu-check button + button{ border-left:1px solid var(--border); }
+  .mu-check button.on[data-v=""]{ background:var(--surface-2); color:var(--ink); font-weight:600; }
+  .mu-check button.on[data-v="ok"]{ background:#16a34a; color:#fff; font-weight:600; }
+  .mu-check button.on[data-v="no"]{ background:var(--danger); color:#fff; font-weight:600; }
+  .mu-check button:disabled{ cursor:default; opacity:.8; }
+  .mu-aviso{ margin:10px 0 4px; padding:8px 12px; border-radius:10px; font-size:13px; background:rgba(229,72,77,.08); border:1px solid rgba(229,72,77,.35); color:#9b1c20; }
+  .mu-aviso[hidden]{ display:none; }
+  .mu-ref-box input[type=number]{ width:80px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
+  .mu-ref-box input[type=text]{ width:100%; min-width:110px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
 </style>
 </head>
 <body>
@@ -1207,6 +1253,7 @@
     <button class="viewtab" id="tab-dashboard"><span class="vt-ico" aria-hidden="true">📊</span>Dashboard</button>
     <button class="viewtab" id="tab-reclamos"><span class="vt-ico" aria-hidden="true">🧴</span>Reclamos de PT</button>
     <button class="viewtab" id="tab-ncpac"><span class="vt-ico" aria-hidden="true">📋</span>Acciones de mejora</button>
+    <button class="viewtab" id="tab-muestreo"><span class="vt-ico" aria-hidden="true">🧪</span>Muestreo diario</button>
     <button class="viewtab" id="tab-calidash"><span class="vt-ico" aria-hidden="true">📈</span>Indicadores</button>
     <button class="viewtab" id="tab-tableros"><span class="vt-ico" aria-hidden="true">📈</span>Dashboards</button>
   </div>
@@ -1877,6 +1924,42 @@
         <tbody id="pq-body"></tbody>
       </table>
     </div>
+  </div>
+
+  <div id="view-muestreo" hidden>
+    <div class="toolbar">
+      <div style="font-size:12.5px; color:var(--ink-2);">Muestreo diario de calidad · RO-0206 (rev. 5) · agua, lavado de sifones, ClO₂, presiones y dispenser</div>
+    </div>
+    <div class="compras-section-head">
+      <h3>Muestreo diario <span class="prov-count" id="mu-count"></span></h3>
+      <div class="cal-acciones">
+        <div class="mu-modos" id="mu-modos" role="tablist"><button type="button" data-modo="tabla" class="active">Planilla</button><button type="button" data-modo="resumen">Por parámetro</button></div>
+        <button type="button" class="fbar-limpiar" data-limpiar="mu" data-fbar="mu-fbar" title="Volver a los filtros de entrada" hidden>✕ Limpiar filtros</button>
+        <button class="btn" id="mu-csv" title="Descargar lo filtrado con las columnas de la planilla">⬇ CSV</button>
+        <button class="btn primary edit-action" id="mu-nuevo">+ Nuevo muestreo</button>
+      </div>
+    </div>
+    <div class="fbar" id="mu-fbar">
+      <label class="fbar-f"><span>Año</span><select id="mu-f-anio" class="scope-select"></select></label>
+      <label class="fbar-f"><span>Mes</span><select id="mu-f-mes" class="scope-select"></select></label>
+      <label class="fbar-f"><span>Mostrar</span><select id="mu-f-ver" class="scope-select"></select></label>
+      <label class="fbar-f"><span>Responsable</span><select id="mu-f-resp" class="scope-select"></select></label>
+      <label class="fbar-f fbar-buscar"><span>Buscar</span><input type="search" id="mu-f-buscar" class="prov-search" placeholder="Lote, observación, responsable…"></label>
+    </div>
+    <div class="kpi-grid sg-kpis" id="mu-kpis"></div>
+    <div class="day-wrap cal-wrap mu-wrap" id="mu-tabla-wrap">
+      <table class="day-table cal-table mu-table" id="mu-table">
+        <thead id="mu-head"></thead>
+        <tbody id="mu-body"></tbody>
+      </table>
+    </div>
+    <div class="day-wrap cal-wrap" id="mu-resumen-wrap" hidden>
+      <table class="day-table cal-table mu-resumen">
+        <thead><tr><th>Parámetro</th><th>Referencia</th><th>Medidos</th><th>Fuera</th><th>Promedio</th><th>Mín – máx</th><th>Última medición</th><th>Evolución <span class="fm-hint">(banda = referencia)</span></th></tr></thead>
+        <tbody id="mu-resumen-body"></tbody>
+      </table>
+    </div>
+    <div class="cq-nota">ⓘ En rojo, lo que quedó fuera de la referencia (se cambia en ⚙ → Calidad). Un punto (·) es "no se midió" (la s/d de la planilla). 📱 = lo cargó el operario desde el fichaje.</div>
   </div>
 
   <div id="view-calidash" class="cq" hidden>
@@ -3290,6 +3373,32 @@
   </div>
 </div>
 
+<div class="overlay" id="muestreo-overlay">
+  <div class="modal wide modal-lg" id="muestreo-modal">
+    <h3 id="mu-title">Nuevo muestreo diario</h3>
+    <div class="sub" id="mu-sub">RO-0206</div>
+    <div class="modal-scroll-body">
+      <div class="cal-grid">
+        <div class="field"><label for="mu-fecha">Fecha</label><input type="date" id="mu-fecha"></div>
+        <div class="field"><label for="mu-hora">Hora</label><input type="time" id="mu-hora"></div>
+        <div class="field"><label for="mu-lote">Lote <span class="fm-hint">(día del año)</span></label><input type="text" id="mu-lote" maxlength="20"></div>
+        <div class="field"><label for="mu-resp">Responsable</label><input type="text" id="mu-resp" maxlength="60" list="mu-resp-dl" placeholder="Quién midió"><datalist id="mu-resp-dl"></datalist></div>
+      </div>
+      <div class="mu-campos-top"><span class="fm-hint">Dejá vacío lo que no se midió hoy (los semanales, por ejemplo).</span><button type="button" class="btn" id="mu-conformes" title="Marca como conformes los controles sin número que estén vacíos">✓ Controles sin número: todo conforme</button></div>
+      <div id="mu-campos" class="mu-campos"></div>
+      <div class="mu-aviso" id="mu-aviso" hidden></div>
+      <div class="field"><label for="mu-obs">Observaciones <span class="fm-hint">qué se hizo si algo dio fuera (ej. "se agregan 4 L de binal, se mide una hora después y da 10 gotas")</span></label><textarea id="mu-obs"></textarea></div>
+    </div>
+    <div class="modal-actions">
+      <div class="left">
+        <button class="btn" id="mu-cancel">Cancelar</button>
+        <button class="btn" id="mu-anular" style="display:none; color:var(--danger);">Anular</button>
+      </div>
+      <button class="btn primary" id="mu-save">Guardar</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="pac-overlay">
   <div class="modal wide modal-lg" id="pac-modal">
     <h3 id="pq-title">Nueva acción de mejora</h3>
@@ -3357,6 +3466,8 @@
 <script src="productos.js"></script>
 <script src="app.js"></script>
 <script src="calidad.js"></script>
+<script src="muestreo-parametros.js"></script>
+<script src="calidad-muestreo.js"></script>
 <script src="compras-seguimiento.js"></script>
 <script src="tableros.js"></script>
 <script src="ayuda.js" defer></script>

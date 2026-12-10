@@ -11,6 +11,15 @@ import { LOGO } from "./lib/logo.js";
 import { cargarConfig } from "./lib/cumplimiento.js";
 import { contextoFichada, tieneExtrasPropias } from "./lib/jornada.js";
 
+// Calidad desde el fichaje: reclamos, acciones de mejora y/o muestreo diario
+const tieneCalidad = (c) => !!(c && (c.reclamos || c.acciones || c.muestreo));
+function textoBotonCalidad(c) {
+  const partes = [c.reclamos && "reclamos", c.muestreo && "muestreo diario", c.acciones && "acciones de mejora"].filter(Boolean);
+  if (partes.length === 1) return c.reclamos ? "Cargar un reclamo" : c.muestreo ? "Muestreo diario" : "Mis acciones de mejora";
+  const t = partes.slice(0, -1).join(", ") + " y " + partes[partes.length - 1];
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export default function App() {
   // Identificación
   const [legajo, setLegajo] = useState("");
@@ -122,7 +131,7 @@ export default function App() {
         setAusenciasPend(r.ausencias_pendientes || 0);
         setDebeCambiar(!!r.debe_cambiar_pin);
         setVista(irCalidad ? "calidad" : "fichaje");
-        if (irCalidad && !(cal && (cal.reclamos || cal.acciones))) setMsg({ ok: false, texto: "No tenés permiso para cargar reclamos ni acciones de mejora. Pedíselo a Calidad." });
+        if (irCalidad && !tieneCalidad(cal)) setMsg({ ok: false, texto: "No tenés permiso para cargar reclamos, el muestreo ni acciones de mejora. Pedíselo a Calidad." });
         const hoy = Array.isArray(r.fichajes_hoy) ? r.fichajes_hoy : [];
         let rec = hoy;
         try {
@@ -287,7 +296,7 @@ export default function App() {
   }
 
   // ---------- Equipo ----------
-  if (vista === "calidad" && calidad && (calidad.reclamos || calidad.acciones)) {
+  if (vista === "calidad" && tieneCalidad(calidad)) {
     return <Calidad empleado={empleado} pin={pinAuth} permisos={calidad} onVolver={() => setVista("fichaje")} onRefrescar={() => consultarCalidad(empleado.legajo, pinAuth)} />;
   }
 
@@ -450,11 +459,11 @@ export default function App() {
           </button>
         </div>
 
-        {calidad && (calidad.reclamos || calidad.acciones) && (
+        {tieneCalidad(calidad) && (
           <div className="px-6 pb-3">
             <button onClick={() => setVista("calidad")} data-btn-calidad
               className="w-full py-3 rounded-xl font-semibold text-sm border hover:border-[#cfd6dd]" style={{ backgroundColor: "rgba(124,58,237,.07)", borderColor: "rgba(124,58,237,.3)", color: "#5b21b6" }}>
-              🔬 {calidad.reclamos && calidad.acciones ? "Reclamos y acciones de mejora" : calidad.reclamos ? "Cargar un reclamo" : "Mis acciones de mejora"}
+              🔬 {textoBotonCalidad(calidad)}
               {calidad.acciones_pendientes > 0 && <span className="ml-1 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#f2a900] text-white">{calidad.acciones_pendientes}</span>}
             </button>
           </div>

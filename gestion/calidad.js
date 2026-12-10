@@ -823,7 +823,8 @@
     cargar().then(function () {
       if (S.sinTablas) { cont.innerHTML = '<div class="fm-hint">Falta crear las tablas de Calidad: corré base-de-datos/calidad.sql en Supabase.</div>'; return; }
       cont.innerHTML = '';
-      LISTAS.forEach(function (L) {
+      var editaListas = G.canEdit('reclamos') || G.canEdit('ncpac');
+      if (editaListas) LISTAS.forEach(function (L) {
         var box = document.createElement('div'); box.className = 'cal-lista'; box.dataset.lista = L.id;
         var valores = lista(L.id).slice();
         function pintar() {
@@ -840,7 +841,8 @@
         cont.appendChild(box);
       });
       cont.appendChild(boxPersonal());
-      cont.appendChild(boxCargadores());
+      if (window.Muestreo && (G.canEdit('muestreo') || G.tabPermiso('muestreo') === 'ver')) cont.appendChild(window.Muestreo.boxReferencias());
+      if (editaListas) cont.appendChild(boxCargadores());
     });
   }
   // Personal de Calidad: qué empleados cargan reclamos desde el fichaje (1ª parte)
@@ -850,21 +852,25 @@
     var q = '', soloCon = false;
     function pintar() {
       var l = (S.personal || []).filter(function (e) {
-        if (soloCon && !e.calidad_reclamos && !e.calidad_acciones) return false;
+        if (soloCon && !e.calidad_reclamos && !e.calidad_acciones && !e.calidad_muestreo) return false;
         return !q || (nombreEmp(e) + ' ' + e.legajo + ' ' + (e.sector || '')).toLowerCase().indexOf(q) !== -1;
       });
       var conR = (S.personal || []).filter(function (e) { return e.calidad_reclamos; }).length, conA = (S.personal || []).filter(function (e) { return e.calidad_acciones; }).length;
+      // Muestreo diario: columna solo si ya se corrió calidad-muestreo.sql
+      var colMu = (S.personal || []).some(function (e) { return Object.prototype.hasOwnProperty.call(e, 'calidad_muestreo'); });
+      var conM = (S.personal || []).filter(function (e) { return e.calidad_muestreo; }).length;
       box.innerHTML = '<h4>Personal de Calidad <span style="font-weight:400;text-transform:none;">· entran con su legajo y PIN desde el fichaje o el link "Reclamos y acciones de mejora" del ingreso</span></h4>' +
         (!S.colResp ? '<div class="fm-hint">Falta correr <b>base-de-datos/calidad-empleados.sql</b> en Supabase para asignar estos permisos.</div>' :
-        '<div class="fm-hint" style="margin-bottom:6px;">' + conR + ' cargan reclamos · ' + conA + ' son responsables de acciones de mejora. Los que cargan reclamos no ven los reclamos después: los sigue Calidad.</div>' +
+        '<div class="fm-hint" style="margin-bottom:6px;">' + conR + ' cargan reclamos · ' + conA + ' son responsables de acciones de mejora' + (colMu ? ' · ' + conM + ' cargan el muestreo diario' : '') + '. Los que cargan reclamos no ven los reclamos después: los sigue Calidad.</div>' +
         '<div class="addrow" style="margin-bottom:6px;"><input type="search" class="pers-q" placeholder="Buscar empleado…" value="' + esc(q) + '"><label class="cal-check" style="white-space:nowrap;"><input type="checkbox" class="pers-solo"' + (soloCon ? ' checked' : '') + '> Solo con permiso</label></div>' +
-        '<div class="cal-personal"><table><thead><tr><th>Empleado</th><th>Sector</th><th class="c">📝 Carga reclamos</th><th>Origen de sus reclamos</th><th class="c">🛠 Responsable de acciones</th></tr></thead><tbody>' +
+        '<div class="cal-personal"><table><thead><tr><th>Empleado</th><th>Sector</th><th class="c">📝 Carga reclamos</th><th>Origen de sus reclamos</th><th class="c">🛠 Responsable de acciones</th>' + (colMu ? '<th class="c">🧪 Carga el muestreo</th>' : '') + '</tr></thead><tbody>' +
         (l.length ? l.map(function (e) {
           return '<tr data-leg="' + e.legajo + '"><td>' + esc(nombreEmp(e)) + ' <span class="fm-hint">leg. ' + e.legajo + '</span></td><td>' + esc(e.sector || '') + '</td>' +
             '<td class="c"><input type="checkbox" class="p-rec"' + (e.calidad_reclamos ? ' checked' : '') + '></td>' +
             '<td><select class="p-ori"><option value="">Lo elige al cargar</option>' + lista('origenes_reclamo').map(function (o) { return '<option' + (o === e.calidad_origen ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></td>' +
-            '<td class="c"><input type="checkbox" class="p-acc"' + (e.calidad_acciones ? ' checked' : '') + '></td></tr>';
-        }).join('') : '<tr><td colspan="5" class="fm-hint">No hay empleados que coincidan.</td></tr>') + '</tbody></table></div>');
+            '<td class="c"><input type="checkbox" class="p-acc"' + (e.calidad_acciones ? ' checked' : '') + '></td>' +
+            (colMu ? '<td class="c"><input type="checkbox" class="p-mue"' + (e.calidad_muestreo ? ' checked' : '') + '></td>' : '') + '</tr>';
+        }).join('') : '<tr><td colspan="6" class="fm-hint">No hay empleados que coincidan.</td></tr>') + '</tbody></table></div>');
       var iq = box.querySelector('.pers-q');
       if (iq) iq.addEventListener('input', function () { q = this.value.toLowerCase().trim(); var pos = this.selectionStart; pintar(); var n = box.querySelector('.pers-q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} });
       var so = box.querySelector('.pers-solo');
@@ -883,7 +889,18 @@
             pintar();
           });
         }
-        tr.querySelectorAll('input, select').forEach(function (el) { el.addEventListener('change', grabar); });
+        tr.querySelectorAll('.p-rec, .p-acc, .p-ori').forEach(function (el) { el.addEventListener('change', grabar); });
+        var mu = tr.querySelector('.p-mue');
+        if (mu) mu.addEventListener('change', function () {
+          var val = mu.checked;
+          if (!G.canEdit('muestreo') && !G.canEdit('reclamos') && !G.canEdit('ncpac')) { toast('Tu perfil no puede cambiar estos permisos.'); pintar(); return; }
+          Promise.resolve(sb().rpc('calidad_set_muestreo', { p_legajo: Number(e.legajo), p_muestreo: val })).then(function (res) {
+            var d = res && res.data;
+            if (res && !res.error && d && d.ok) { e.calidad_muestreo = val; toast(nombreEmp(e) + (val ? ': carga el muestreo diario desde el fichaje.' : ': ya no carga el muestreo diario.')); }
+            else toast('No se pudo guardar el permiso' + (d && d.motivo === 'sin_permiso' ? ': tu perfil necesita Editar en Muestreo diario.' : '.'));
+            pintar();
+          });
+        });
       });
     }
     box.innerHTML = '<h4>Personal de Calidad</h4><div class="fm-hint">Cargando empleados…</div>';

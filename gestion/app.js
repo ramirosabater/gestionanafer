@@ -207,6 +207,7 @@
     {id:'dashboard',  label:'Dashboard'},
     {id:'reclamos',   label:'Reclamos de PT'},
     {id:'ncpac',      label:'Acciones de mejora'},
+    {id:'muestreo',   label:'Muestreo diario'},
     {id:'calidash',   label:'Indicadores de calidad'},
     {id:'tableros',   label:'Dashboards (todos los módulos)'},
     {id:'comercial',  label:'Tablero comercial', noTab:true},
@@ -224,8 +225,8 @@
      desc:'Proveedores, solicitudes de compra y recepciones, compras, facturas, órdenes de pago, tesorería y dashboard de gastos.',
      tabs:['solicitudes','compras','pagos','tesoreria','dashboard']},
     {id:'calidad', label:'Calidad', icon:'🔬', color:'#7c3aed',
-     desc:'Reclamos de producto terminado (RG-0802), no conformidades y planes de acción (RG-0801) e indicadores.',
-     tabs:['reclamos','ncpac','calidash']},
+     desc:'Reclamos de producto terminado (RG-0802), no conformidades y planes de acción (RG-0801), muestreo diario (RO-0206) e indicadores.',
+     tabs:['reclamos','ncpac','muestreo','calidash']},
     {id:'tableros', label:'Dashboards', icon:'📈', color:'#0d9488',
      desc:'Los tableros de todos los módulos en un solo lugar, con la lectura de Sifoncito sobre lo que está pasando en la empresa.',
      tabs:['tableros']},
@@ -270,7 +271,7 @@
   function isLoggedIn(){ return !!currentRole(); }
   // Pestañas que se agregaron después de crear los perfiles: si el perfil no
   // dice nada, la ve (y edita) quien administra accesos; el resto, no.
-  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','calidash','tableros','solicitudes'];
+  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','muestreo','calidash','tableros','solicitudes'];
   function tabPermiso(tabId){
     var r = currentRole();
     if(!r) return 'oculta';
@@ -289,7 +290,7 @@
   function canEditAnything(){ return TAB_DEFS.some(function(t){ return canEdit(t.id); }); }
   function canManageAccess(){ var r = currentRole(); return !!(r && r.manageAccess); }
   function canOpenSettings(){
-    return canManageAccess() || canEdit('grid') || canEdit('branches') || canEdit('company') || canEdit('occasional') || canEdit('compras') || canEdit('reclamos') || canEdit('ncpac');
+    return canManageAccess() || canEdit('grid') || canEdit('branches') || canEdit('company') || canEdit('occasional') || canEdit('compras') || canEdit('reclamos') || canEdit('ncpac') || canEdit('muestreo');
   }
   function areaTabs(){
     var a = state.area ? areaById(state.area) : null;
@@ -334,7 +335,7 @@
   };
   function settingsTabVisible(t){
     if(t==='auth') return canManageAccess();
-    if(t==='calidad-listas') return canEdit('reclamos') || canEdit('ncpac');
+    if(t==='calidad-listas') return canEdit('reclamos') || canEdit('ncpac') || canEdit('muestreo');
     return canEdit(SETTINGS_TAB_PERMISOS[t]);
   }
   // Categorías del engranaje (⚙): agrupan las pestañas de siempre en 4
@@ -838,6 +839,7 @@
       document.getElementById('tab-'+c).classList.toggle('active', v===c);
     });
     if(v==='tableros'){ if(window.Tableros) window.Tableros.mostrar(); }
+    else if(v==='muestreo'){ if(window.Muestreo) window.Muestreo.mostrar(); }
     else if((VISTAS_CALIDAD||[]).indexOf(v)!==-1 && window.Calidad) window.Calidad.mostrar(v);
     if(v==='day') fetchDay(state.day);
     if(v==='dashboard') fetchDashboard();
@@ -854,7 +856,7 @@
   document.getElementById('tab-solicitudes').addEventListener('click', function(){ setView('solicitudes'); });
   document.getElementById('tab-pagos').addEventListener('click', function(){ setView('pagos'); });
   document.getElementById('tab-tesoreria').addEventListener('click', function(){ setView('tesoreria'); });
-  var VISTAS_CALIDAD = ['reclamos','ncpac','calidash','tableros'];
+  var VISTAS_CALIDAD = ['reclamos','ncpac','muestreo','calidash','tableros'];
   VISTAS_CALIDAD.forEach(function(c){ document.getElementById('tab-'+c).addEventListener('click', function(){ setView(c); }); });
 
   // ---------- Rendering: grid view ----------

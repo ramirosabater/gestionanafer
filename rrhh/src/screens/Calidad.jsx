@@ -1,5 +1,8 @@
 import { useState, useEffect } from "react";
 import { sbRpc } from "../lib/supabase.js";
+// Catálogo del muestreo diario (RO-0206): el mismo archivo que usa Gestión
+import "../../../gestion/muestreo-parametros.js";
+const MP = (typeof window !== "undefined" && window.MuestreoParametros) || globalThis.MuestreoParametros;
 
 // Calidad desde el fichaje (legajo + PIN):
 //  * "Cargar un reclamo": 1ª parte del reclamo (recepción). La fecha es la del
@@ -7,6 +10,9 @@ import { sbRpc } from "../lib/supabase.js";
 //    Después no se ve más: lo sigue Calidad desde Gestión.
 //  * "Mis acciones de mejora": las que tiene asignadas como responsable; completa
 //    los puntos 2 (riesgo y causa), 3 (corrección) y 4 (acción correctiva).
+//  * "Muestreo diario" (RO-0206): el operario carga el muestreo del día (agua,
+//    lavado de sifones, ClO₂, presiones…). Lo fuera de referencia se ve en rojo
+//    y pide anotar qué se hizo. Lo sigue Calidad desde Gestión.
 
 // Listas de siempre (si Calidad nunca las editó en Gestión → ⚙ → Calidad)
 const LISTAS_DEF = {
@@ -22,7 +28,7 @@ const fFecha = (d) => (d ? String(d).slice(0, 10).split("-").reverse().join("/")
 const horaAhora = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const inputCls = "w-full bg-[#f1f4f7] border border-[#cfd6dd] rounded-lg px-2.5 py-2 text-sm outline-none mt-1";
 const labelCls = "text-[10px] uppercase tracking-widest text-[#94a1ab]";
-const MOTIVOS = { sin_permiso: "No tenés permiso para esto. Pedíselo a Calidad.", falta_producto: "Elegí el producto.", pin_incorrecto: "Tu sesión venció: volvé a entrar.", no_es_responsable: "Esa acción ya no está a tu cargo.", cerrada: "Esa acción ya está cerrada." };
+const MOTIVOS = { sin_permiso: "No tenés permiso para esto. Pedíselo a Calidad.", falta_producto: "Elegí el producto.", sin_valores: "No cargaste ningún valor.", pin_incorrecto: "Tu sesión venció: volvé a entrar.", no_es_responsable: "Esa acción ya no está a tu cargo.", cerrada: "Esa acción ya está cerrada." };
 
 // Nomenclatura nueva de productos (noviembre 2026): la descripción se ve al
 // pasar el mouse por la opción (y debajo, al elegirla, para el celular).
@@ -233,8 +239,134 @@ function MisAcciones({ empleado, pin, onRefrescar }) {
   );
 }
 
+// ---------------- Muestreo diario ----------------
+const numDe = (t) => { const x = String(t ?? "").trim().replace(/\s/g, "").replace(",", "."); return x === "" || isNaN(Number(x)) ? null : Number(x); };
+
+function MuestreoDiario({ empleado, pin, permisos, onRefrescar }) {
+  const cat = MP.catalogo(permisos.muestreo_ajustes).filter((p) => p.activo !== false);
+  const vacio = () => ({ hora: horaAhora(), lote: String(MP.loteDelDia(permisos.hoy)), observaciones: "", v: {} });
+  const [d, setD] = useState(vacio);
+  const [msg, setMsg] = useState(null);
+  const [avisado, setAvisado] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [listo, setListo] = useState(null);
+  const setV = (k, val) => { setAvisado(false); setD((x) => ({ ...x, v: { ...x.v, [k]: val } })); };
+  // valores a guardar: números o 'ok'/'no'; lo vacío no se manda
+  const valores = () => {
+    const out = {};
+    cat.forEach((p) => {
+      const raw = d.v[p.clave];
+      if (p.tipo === "check") { if (raw === "ok" || raw === "no") out[p.clave] = raw; }
+      else { const n = numDe(raw); if (n != null) out[p.clave] = n; }
+    });
+    return out;
+  };
+  const invalidos = cat.filter((p) => p.tipo === "num" && String(d.v[p.clave] ?? "").trim() !== "" && numDe(d.v[p.clave]) == null);
+  const fuera = MP.fueraDeRango(cat, valores());
+  const hoyCargados = permisos.muestreo_hoy || [];
+
+  const todoConforme = () => setD((x) => { const v = { ...x.v }; cat.forEach((p) => { if (p.tipo === "check" && !v[p.clave]) v[p.clave] = "ok"; }); return { ...x, v }; });
+  const guardar = async () => {
+    setMsg(null);
+    if (invalidos.length) return setMsg(`Revisá: ${invalidos.map((p) => p.corto).join(", ")} (solo números, con coma o punto).`);
+    const vals = valores();
+    if (!Object.keys(vals).length) return setMsg("No cargaste ningún valor.");
+    if (fuera.length && !d.observaciones.trim() && !avisado) {
+      setAvisado(true);
+      return setMsg("Hay valores fuera de referencia. Anotá en Observaciones qué se hizo, o tocá Guardar de nuevo para guardarlo igual.");
+    }
+    setEnviando(true);
+    try {
+      const r = await sbRpc("calidad_cargar_muestreo", { p_legajo: empleado.legajo, p_pin: pin, p_datos: { hora: d.hora, lote: d.lote, observaciones: d.observaciones, valores: vals } });
+      if (!r || !r.ok) return setMsg(MOTIVOS[r?.motivo] || "No se pudo guardar el muestreo.");
+      setListo({ fecha: r.fecha || permisos.hoy, fuera: fuera.map((p) => p.corto) });
+      onRefrescar();
+    } catch { setMsg("No se pudo conectar. Probá de nuevo."); }
+    finally { setEnviando(false); }
+  };
+
+  if (listo) {
+    return (
+      <div className="text-center py-6" data-muestreo-listo>
+        <p className="text-4xl mb-2">✅</p>
+        <p className="text-base font-bold">Muestreo del {fFecha(listo.fecha)} cargado</p>
+        {listo.fuera.length > 0
+          ? <p className="text-sm text-[#e5484d] mt-1">Quedó fuera de referencia: {listo.fuera.join(", ")}. Calidad ya lo ve.</p>
+          : <p className="text-sm text-[#5c6b78] mt-1">Todo dentro de la referencia. Desde acá lo sigue Calidad.</p>}
+        <button onClick={() => { setListo(null); setD(vacio()); setAvisado(false); }} className="mt-5 w-full py-3 rounded-xl font-bold text-sm bg-[#7c3aed] text-white">Cargar otro muestreo</button>
+      </div>
+    );
+  }
+  const btnCls = (on, tono) => `px-2 py-1.5 text-[11px] font-semibold ${on ? (tono === "no" ? "bg-[#e5484d] text-white" : tono === "ok" ? "bg-[#16a34a] text-white" : "bg-[#e3e8ed] text-[#1f2d38]") : "bg-white text-[#5c6b78]"}`;
+  return (
+    <div data-form-muestreo>
+      <div className="flex items-baseline justify-between mb-2">
+        <p className="text-sm font-bold">Muestreo diario <span className="font-normal text-[#94a1ab]">· RO-0206</span></p>
+        <p className="text-xs text-[#94a1ab]">rev. {MP.REVISION}</p>
+      </div>
+      {hoyCargados.length > 0 && (
+        <p className="text-[11px] rounded-lg px-2.5 py-1.5 mb-2 bg-[#f1f4f7] text-[#5c6b78]" data-ya-hoy>
+          Hoy ya se cargó: {hoyCargados.map((m) => `${m.hora || "sin hora"}${m.responsable ? " (" + m.responsable + ")" : ""}`).join(", ")}. Cargá otro solo si hubo otra producción.
+        </p>
+      )}
+      <div className="grid gap-2" style={{ gridTemplateColumns: "1fr 1.25fr 0.7fr" }}>
+        <div><label className={labelCls}>Fecha</label><input value={fFecha(permisos.hoy)} readOnly tabIndex={-1} className={inputCls + " text-[#5c6b78] cursor-not-allowed"} /></div>
+        <div><label className={labelCls}>Hora</label><input type="time" value={d.hora} onChange={(e) => setD((x) => ({ ...x, hora: e.target.value }))} className={inputCls} /></div>
+        <div><label className={labelCls}>Lote</label><input value={d.lote} inputMode="numeric" maxLength={20} onChange={(e) => setD((x) => ({ ...x, lote: e.target.value }))} className={inputCls} data-lote /></div>
+      </div>
+      <div className="flex items-center justify-between mt-3 mb-1 gap-2">
+        <p className="text-[11px] text-[#94a1ab]">Dejá vacío lo que no se midió hoy.</p>
+        <button type="button" onClick={todoConforme} className="text-[11px] font-semibold px-2 py-1 rounded-lg border border-[#cfd6dd]" data-todo-conforme>✓ Sin número: todo conforme</button>
+      </div>
+      {MP.GRUPOS.map((g) => {
+        const ps = cat.filter((p) => p.grupo === g.id);
+        if (!ps.length) return null;
+        return (
+          <div key={g.id} className="border border-[#e3e8ed] rounded-xl px-3 py-2 mt-2" data-grupo={g.id}>
+            <p className="text-xs font-bold">{g.label} <span className="font-normal text-[10px] text-[#94a1ab] ml-1">{g.frecuencia}</span></p>
+            {ps.map((p) => {
+              const raw = d.v[p.clave] ?? "";
+              const val = p.tipo === "check" ? raw : numDe(raw);
+              const e = String(raw).trim() === "" ? "sd" : (p.tipo === "num" && val == null) ? "mal" : MP.evaluar(p, val);
+              return (
+                <div key={p.clave} className="flex items-center justify-between gap-2 py-1.5 border-t border-dashed border-[#e3e8ed] first-of-type:border-t-0" data-param={p.clave} data-estado={e}>
+                  <div className="min-w-0">
+                    <p className={`text-[13px] leading-tight ${e === "fuera" || e === "mal" ? "text-[#e5484d] font-semibold" : ""}`}>{p.label}{p.unidad ? <span className="text-[#94a1ab] font-normal"> {p.unidad}</span> : null}</p>
+                    <p className="text-[10px] text-[#94a1ab]">ref. {p.ref}</p>
+                  </div>
+                  {p.tipo === "check" ? (
+                    <div className="inline-flex shrink-0 border border-[#cfd6dd] rounded-lg overflow-hidden divide-x divide-[#cfd6dd]">
+                      <button type="button" onClick={() => setV(p.clave, "")} className={btnCls(!raw, "")}>—</button>
+                      <button type="button" onClick={() => setV(p.clave, "ok")} className={btnCls(raw === "ok", "ok")} data-v="ok">{p.si || "Conforme"}</button>
+                      <button type="button" onClick={() => setV(p.clave, "no")} className={btnCls(raw === "no", "no")} data-v="no">{p.no || "No conf."}</button>
+                    </div>
+                  ) : (
+                    <input value={raw} onChange={(ev) => setV(p.clave, ev.target.value)} inputMode="decimal" autoComplete="off" maxLength={10} placeholder="—"
+                      className={`w-24 shrink-0 text-right rounded-lg px-2.5 py-2 text-sm outline-none border ${e === "fuera" || e === "mal" ? "border-[#e5484d] bg-[#fdecec] text-[#e5484d] font-bold" : e === "ok" ? "border-[#16a34a] bg-[#f1f4f7]" : "border-[#cfd6dd] bg-[#f1f4f7]"}`} data-k={p.clave} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+      {fuera.length > 0 && <p className="text-xs rounded-lg px-2.5 py-2 mt-3 bg-[#fdecec] text-[#9b1c20]" data-fuera>⚠ Fuera de referencia: <b>{fuera.map((p) => p.corto).join(", ")}</b> — anotá qué se hizo.</p>}
+      <div className="mt-2">
+        <label className={labelCls}>Observaciones</label>
+        <textarea value={d.observaciones} onChange={(e) => setD((x) => ({ ...x, observaciones: e.target.value }))} rows={3} maxLength={2000}
+          placeholder='Ej: "se agregan 4 L de binal, se mide una hora después y da 10 gotas"' className={inputCls + " resize-none"} data-obs />
+      </div>
+      {msg && <p className="text-xs text-[#e5484d] mt-2" data-msg>{msg}</p>}
+      <button onClick={guardar} disabled={enviando} className="w-full mt-3 py-3 rounded-xl font-bold text-sm bg-[#7c3aed] text-white disabled:opacity-50" data-guardar-muestreo>
+        {enviando ? "Guardando…" : "Guardar muestreo"}
+      </button>
+      <p className="text-[11px] text-[#94a1ab] mt-2 text-center">La fecha es la de hoy. Si te equivocaste, avisale a Calidad: lo corrige desde Gestión.</p>
+    </div>
+  );
+}
+
 export default function Calidad({ empleado, pin, permisos, onVolver, onRefrescar }) {
-  const tabs = [permisos.reclamos && ["reclamo", "📝 Cargar un reclamo"], permisos.acciones && ["acciones", `🛠 Mis acciones${permisos.acciones_pendientes ? ` (${permisos.acciones_pendientes})` : ""}`]].filter(Boolean);
+  const tabs = [permisos.reclamos && ["reclamo", "📝 Cargar un reclamo"], permisos.muestreo && ["muestreo", "🧪 Muestreo diario"], permisos.acciones && ["acciones", `🛠 Mis acciones${permisos.acciones_pendientes ? ` (${permisos.acciones_pendientes})` : ""}`]].filter(Boolean);
   const [tab, setTab] = useState(tabs[0] ? tabs[0][0] : "reclamo");
   return (
     <div className="min-h-screen w-full flex items-start justify-center p-4">
@@ -246,13 +378,14 @@ export default function Calidad({ empleado, pin, permisos, onVolver, onRefrescar
         {tabs.length > 1 && (
           <div className="flex border-b border-[#e3e8ed]">
             {tabs.map(([id, label]) => (
-              <button key={id} onClick={() => setTab(id)} className="flex-1 py-2.5 text-sm font-semibold" style={{ color: tab === id ? "#e1251b" : "#94a1ab", borderBottom: tab === id ? "2px solid #e1251b" : "2px solid transparent" }}>{label}</button>
+              <button key={id} onClick={() => setTab(id)} className="flex-1 py-2.5 text-[13px] font-semibold" data-tab={id} style={{ color: tab === id ? "#e1251b" : "#94a1ab", borderBottom: tab === id ? "2px solid #e1251b" : "2px solid transparent" }}>{label}</button>
             ))}
           </div>
         )}
         <div className="px-6 py-4">
-          {!tabs.length ? <p className="text-sm text-[#5c6b78]">No tenés permisos de Calidad. Si tenés que cargar reclamos o completar acciones de mejora, pedíselo a Calidad.</p>
+          {!tabs.length ? <p className="text-sm text-[#5c6b78]">No tenés permisos de Calidad. Si tenés que cargar reclamos, el muestreo diario o completar acciones de mejora, pedíselo a Calidad.</p>
             : tab === "reclamo" ? <CargarReclamo empleado={empleado} pin={pin} permisos={permisos} onRefrescar={onRefrescar} />
+            : tab === "muestreo" ? <MuestreoDiario empleado={empleado} pin={pin} permisos={permisos} onRefrescar={onRefrescar} />
             : <MisAcciones empleado={empleado} pin={pin} onRefrescar={onRefrescar} />}
         </div>
       </div>
