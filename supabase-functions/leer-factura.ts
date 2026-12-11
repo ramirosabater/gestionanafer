@@ -49,7 +49,27 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function extractJson(text: string | undefined): Record<string, unknown> | null {
+// Si la respuesta se cortó (muchas facturas en un PDF), rescata las facturas
+// que llegaron completas dentro de "facturas": [ {...}, {...}, {... (cortada)
+function rescatarFacturas(text: string): Record<string, unknown> | null {
+  const i = text.indexOf('"facturas"');
+  if (i < 0) return null;
+  const a = text.indexOf('[', i);
+  if (a < 0) return null;
+  const out: unknown[] = [];
+  let prof = 0, ini = -1, enStr = false, esc = false;
+  for (let k = a + 1; k < text.length; k++) {
+    const c = text[k];
+    if (enStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') enStr = false; continue; }
+    if (c === '"') { enStr = true; continue; }
+    if (c === '{') { if (prof === 0) ini = k; prof++; }
+    else if (c === '}') { prof--; if (prof === 0 && ini >= 0) { try { out.push(JSON.parse(text.slice(ini, k + 1))); } catch (_) { /* sigue */ } ini = -1; } }
+    else if (c === ']' && prof === 0) break;
+  }
+  return out.length ? { facturas: out, incompleto: true } : null;
+}
+
+export function extractJson(text: string | undefined): Record<string, unknown> | null {
   if (!text) return null;
   try { return JSON.parse(text); } catch (_) { /* sigue */ }
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -59,10 +79,21 @@ function extractJson(text: string | undefined): Record<string, unknown> | null {
   if (start >= 0 && end > start) {
     try { return JSON.parse(text.slice(start, end + 1)); } catch (_) { /* sigue */ }
   }
-  return null;
+  return rescatarFacturas(text);
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+// Lo que devolvió Anthropic → {facturas:[...]} o null. Primero la herramienta
+// (respuesta estructurada); si no, el texto de todos los bloques juntos.
+// deno-lint-ignore no-explicit-any
+export function interpretar(out: any): Record<string, unknown> | null {
+  const bloques: any[] = Array.isArray(out?.content) ? out.content : [];
+  const tool = bloques.find((b) => b && b.type === 'tool_use' && b.input && typeof b.input === 'object');
+  if (tool && (Array.isArray(tool.input.facturas) || tool.input.numero !== undefined || tool.input.monto !== undefined)) return tool.input;
+  const text = bloques.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('');
+  return extractJson(text);
+}
+
+const atender = async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
 
@@ -108,7 +139,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const prompt =
     (esPdf ? 'Este PDF tiene una o varias facturas de proveedor (puede haber una por página). '
            : 'Esta imagen es una foto o escaneo de una factura de proveedor. ') +
-    'Leé TODAS las facturas y devolvé SOLO un objeto JSON con esta forma exacta, sin texto adicional:\n' +
+    'Leé TODAS las facturas y registralas con la herramienta "facturas" (si no podés usarla, devolvé SOLO un objeto JSON con esta forma exacta, sin texto adicional):\n' +
     '{"facturas": [{"pagina": number o null, "numero": string o null, "fecha": "YYYY-MM-DD" o null, "monto": number o null, ' +
     '"neto": number o null, "iva": number o null, "no_gravado": number o null, "percepciones": number o null, ' +
     '"tipo_comprobante": string o null, "alicuotas": [{"tasa": number, "neto": number, "iva": number}] o null, "exento": number o null, ' +
@@ -140,9 +171,28 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const workspace = Deno.env.get('ANTHROPIC_WORKSPACE_ID');
   if (workspace) headers['anthropic-workspace-id'] = workspace;
 
+  // Respuesta estructurada: se obliga a contestar con la herramienta "facturas",
+  // así siempre vuelve un objeto válido (antes, con muchas facturas, el texto
+  // a veces se cortaba o no se podía interpretar).
+  const num = { type: ['number', 'null'] }, str = { type: ['string', 'null'] };
+  const herramienta = {
+    name: 'facturas',
+    description: 'Registra los datos de todas las facturas leídas del archivo, una entrada por factura.',
+    input_schema: {
+      type: 'object', required: ['facturas'],
+      properties: { facturas: { type: 'array', items: { type: 'object', properties: {
+        pagina: num, numero: str, fecha: str, monto: num, neto: num, iva: num, no_gravado: num, percepciones: num,
+        tipo_comprobante: str, alicuotas: { type: ['array', 'null'], items: { type: 'object', properties: { tasa: { type: 'number' }, neto: { type: 'number' }, iva: { type: 'number' } } } },
+        exento: num, perc_iva: num, perc_iibb: num, perc_nac: num, perc_mun: num, imp_int: num, notas: str,
+        combustible: { type: ['object', 'null'], properties: { movil: str, patente: str, chofer: str, km: num, litros: num, otros: str } },
+      } } } },
+    },
+  };
   const cuerpo = (model: string) => JSON.stringify({
     model,
-    max_tokens: 4096,
+    max_tokens: 16000,
+    tools: [herramienta],
+    tool_choice: { type: 'tool', name: 'facturas' },
     messages: [{
       role: 'user',
       content: [
@@ -186,11 +236,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const out = await resp.json();
-  const text: string | undefined = out?.content?.[0]?.text;
-  const leido = extractJson(text);
-  if (!leido) return json({ error: 'No se pudo interpretar la respuesta.' }, 422);
+  const leido = interpretar(out);
+  if (!leido) {
+    console.error('leer-factura: respuesta sin interpretar', out?.stop_reason, JSON.stringify(out?.content ?? '').slice(0, 2000));
+    return json({ error: out?.stop_reason === 'max_tokens'
+      ? 'El archivo tiene demasiadas facturas para leerlas juntas: probá separándolo en archivos más chicos.'
+      : 'No se pudo interpretar la respuesta.' }, 422);
+  }
   // "facturas": todas las del archivo; "data": la primera (la app vieja lee solo esa)
   const facturas = Array.isArray(leido.facturas) ? leido.facturas.filter((f: unknown) => f && typeof f === 'object') : [leido];
   if (!facturas.length) return json({ error: 'No se encontró ninguna factura en el archivo.' }, 422);
   return json({ data: facturas[0], facturas });
-});
+};
+if (!Deno.env.get('LEER_FACTURA_SIN_SERVIDOR')) Deno.serve(atender);
