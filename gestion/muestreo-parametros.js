@@ -25,7 +25,7 @@
     { id: 'red', label: 'Alimentación (agua de red)', frecuencia: 'Semanal' },
     { id: 'tanque', label: 'Tanque de almacenamiento', frecuencia: 'Diaria' },
     { id: 'filtro', label: 'Filtro de carbón activado', frecuencia: 'Diaria' },
-    { id: 'tratada', label: 'Agua tratada', frecuencia: 'Diaria' },
+    { id: 'tratada', label: 'Agua tratada', frecuencia: 'En cada producción' },
     { id: 'lavado', label: 'Lavado de sifones', frecuencia: 'En cada producción' },
     { id: 'clo2', label: 'Dióxido de cloro (ClO₂)', frecuencia: 'En cada producción' },
     { id: 'llenado', label: 'Llenado', frecuencia: 'En cada producción' },
