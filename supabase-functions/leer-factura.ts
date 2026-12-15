@@ -188,11 +188,12 @@ const atender = async (req: Request): Promise<Response> => {
       } } } },
     },
   };
-  const cuerpo = (model: string) => JSON.stringify({
+  // simple = el pedido de antes (texto JSON, 8192 de salida): se usa si Anthropic
+  // rechaza el estructurado (por ejemplo, con un modelo viejo en ANTHROPIC_MODEL)
+  const cuerpo = (model: string, simple = false) => JSON.stringify({
     model,
-    max_tokens: 16000,
-    tools: [herramienta],
-    tool_choice: { type: 'tool', name: 'facturas' },
+    max_tokens: simple ? 8192 : 16000,
+    ...(simple ? {} : { tools: [herramienta], tool_choice: { type: 'tool', name: 'facturas' } }),
     messages: [{
       role: 'user',
       content: [
@@ -207,30 +208,40 @@ const atender = async (req: Request): Promise<Response> => {
   let resp: Response | null = null;
   let detalle = '';
   for (const model of [...new Set(modelos)]) {
-    try {
-      resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: cuerpo(model) });
-    } catch (e) {
-      console.error('leer-factura: no se pudo contactar a Anthropic', e);
-      return json({ error: 'No se pudo contactar al servicio de lectura.' }, 502);
+    let simple = false;
+    for (let intento = 0; intento < 2; intento++) {
+      try {
+        resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: cuerpo(model, simple) });
+      } catch (e) {
+        console.error('leer-factura: no se pudo contactar a Anthropic', e);
+        return json({ error: 'No se pudo contactar al servicio de lectura.' }, 502);
+      }
+      if (resp.ok) break;
+      detalle = await resp.text();
+      console.error('leer-factura: Anthropic respondió', resp.status, 'modelo', model, simple ? '(pedido simple)' : '(estructurado)', detalle);
+      // 400 con el pedido estructurado: se reintenta con el de antes
+      if (resp.status === 400 && !simple && !/credit balance|billing/i.test(detalle) && !(/model/i.test(detalle) && /not.?found|does not exist/i.test(detalle))) { simple = true; continue; }
+      break;
     }
-    if (resp.ok) break;
-    detalle = await resp.text();
-    console.error('leer-factura: Anthropic respondió', resp.status, 'modelo', model, detalle);
+    if (resp && resp.ok) break;
     // modelo dado de baja o inexistente: probar el siguiente
-    if (resp.status === 404 || (resp.status === 400 && /model/i.test(detalle) && /not.?found|invalid|does not exist/i.test(detalle))) continue;
+    if (resp && (resp.status === 404 || (resp.status === 400 && /model/i.test(detalle) && /not.?found|invalid|does not exist/i.test(detalle)))) continue;
     break;
   }
 
   if (!resp || !resp.ok) {
     // al navegador va un motivo claro (sin datos sensibles); el detalle completo queda en los logs
     const st = resp ? resp.status : 0;
-    let motivo = 'El servicio de lectura no pudo procesar la factura (código ' + st + ').';
+    // el mensaje de error de Anthropic (no tiene datos sensibles) ayuda a saber qué pasó
+    let msgAnthropic = '';
+    try { msgAnthropic = String(JSON.parse(detalle)?.error?.message || '').slice(0, 300); } catch (_) { msgAnthropic = detalle.slice(0, 200); }
+    let motivo = 'El servicio de lectura no pudo procesar la factura (código ' + st + (msgAnthropic ? ': ' + msgAnthropic : '') + ').';
     if (st === 429) return json({ error: 'Demasiados pedidos por ahora. Probá en un minuto.' }, 429);
     if (st === 401 || st === 403) motivo = 'La clave de Anthropic del servidor no es válida (ANTHROPIC_API_KEY en Supabase → Edge Functions → Secrets).';
     else if (/credit balance|billing|insufficient/i.test(detalle)) motivo = 'La cuenta de Anthropic se quedó sin saldo: hay que cargar crédito en console.anthropic.com → Plans & Billing.';
     else if (st === 404 || /model/i.test(detalle) && /not.?found/i.test(detalle)) motivo = 'El modelo de lectura no está disponible. Revisá el secreto ANTHROPIC_MODEL (o borralo para usar el de siempre).';
     else if (st === 529 || /overloaded/i.test(detalle)) motivo = 'El servicio de lectura está saturado en este momento. Probá de nuevo en unos minutos.';
-    else if (st === 413 || /too large|too long|maximum/i.test(detalle)) motivo = 'El archivo es muy grande para leerlo. Probá con una foto o un PDF más chico.';
+    else if (st === 413 || /request.{0,20}too large|too many pages|pdf.{0,40}(too large|exceeds)|exceeds.{0,30}(size|pages)/i.test(detalle)) motivo = 'El archivo es muy grande para leerlo. Probá con una foto o un PDF más chico.';
     else if (st === 400 && /pdf|document|image/i.test(detalle)) motivo = 'El archivo no se pudo abrir (¿está dañado o protegido con contraseña?).';
     return json({ error: motivo }, 502);
   }
