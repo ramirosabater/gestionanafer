@@ -158,3 +158,52 @@ test("Gestión: acción de mejora con responsable empleado y ⚙ Personal de Cal
   expect(set).toEqual({ p_legajo: 90, p_reclamos: true, p_acciones: false, p_origen: "" });
   await expect(box).toContainText("2 cargan reclamos");
 });
+
+test("Gestión: al asignar responsable le avisa por mail (o dice que no tiene email) y muestra los avisos", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__FN = { "avisos-calidad": (body) => ({ data: body.pac_id === "pac_sin" ? { ok: false, sin_email: true, nombre: "Luis Zapata" } : { ok: true, para: "jose@empresa.test", nombre: "José Ancapillan" }, error: null }) };
+  });
+  const extra = {
+    calidad_pac: [
+      { id: "pac_x", numero: 3, anio: ANIO, fecha: HOY, hallazgo: "Algo", estado: "Abierta", reclamo_ids: [], responsable_legajo: 57, plazo_respuesta: HOY, resp_completo_en: null },
+      { id: "pac_sin", numero: 4, anio: ANIO, fecha: HOY, hallazgo: "Otra", estado: "Abierta", reclamo_ids: [], responsable_legajo: null, plazo_respuesta: null },
+    ],
+    calidad_avisos: [{ id: 1, creado: new Date().toISOString(), pac_id: "pac_x", legajo: 57, tipo: "asignado", para: ["jose@empresa.test"], ok: true }],
+  };
+  const errores = await abrirGestion(page, datos(extra), { email: "admin@anafer.test" });
+  await page.locator("#home-grid .area-card", { hasText: "Calidad" }).click();
+  await page.click("#tab-ncpac");
+  // acción ya asignada: plazo, aviso enviado y botón para reenviar
+  await page.locator('#pq-body tr[data-id="pac_x"]').click();
+  await expect(page.locator("#pq-plazo")).toHaveValue(HOY);
+  await expect(page.locator("#pq-resp-estado")).toContainText("asignación enviado");
+  await page.click("#pq-reenviar");
+  await expect(page.locator("#toast")).toContainText("Aviso reenviado");
+  await page.click("#pq-cancel");
+  // nueva acción con responsable: se guarda el plazo y sale el mail
+  await page.click("#pq-nuevo");
+  await page.fill("#pq-hallazgo", "Falta de registro");
+  await page.selectOption("#pq-responsable", "57");
+  const en7 = new Date(); en7.setDate(en7.getDate() + 7);
+  await expect(page.locator("#pq-plazo")).toHaveValue(iso(en7));   // plazo sugerido: 7 días
+  await page.fill("#pq-plazo", HOY);
+  await page.click("#pq-save");
+  const p = (await escrituras(page, "calidad_pac")).map((x) => x[2]).pop();
+  expect(p).toMatchObject({ responsable_legajo: 57, plazo_respuesta: HOY });
+  await expect(page.locator("#toast")).toContainText("Le avisamos por mail a José Ancapillan");
+  const llamadas = (await escrituras(page, "__funciones")).filter((x) => x[1] === "avisos-calidad").map((x) => x[2]);
+  expect(llamadas.pop()).toEqual({ accion: "asignado", pac_id: p.id });
+  // responsable sin email: avisa que hay que avisarle a mano
+  await page.locator('#pq-body tr[data-id="pac_sin"]').click();
+  await page.selectOption("#pq-responsable", "57");
+  await page.click("#pq-save");
+  await expect(page.locator("#toast")).toContainText("no tiene email cargado");
+  // guardar sin cambiar el responsable no manda otro mail
+  const antes = (await escrituras(page, "__funciones")).length;
+  await page.locator('#pq-body tr[data-id="pac_x"]').click();
+  await page.fill("#pq-hallazgo", "Algo más");
+  await page.click("#pq-save");
+  await page.waitForTimeout(300);
+  expect((await escrituras(page, "__funciones")).length).toBe(antes);
+  expect(errores).toEqual([]);
+});

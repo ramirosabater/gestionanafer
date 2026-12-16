@@ -93,7 +93,7 @@
     ]).then(function (rs) {
       S.sinTablas = !!(rs[0].error || rs[1].error);
       if (!rs[0].error) S.reclamos = rs[0].data || [];
-      if (!rs[1].error) S.pacs = (rs[1].data || []).map(function (p) { if (!Array.isArray(p.reclamo_ids)) p.reclamo_ids = []; if (Object.prototype.hasOwnProperty.call(p, 'responsable_legajo')) S.colResp = true; return p; });
+      if (!rs[1].error) S.pacs = (rs[1].data || []).map(function (p) { if (!Array.isArray(p.reclamo_ids)) p.reclamo_ids = []; if (Object.prototype.hasOwnProperty.call(p, 'responsable_legajo')) S.colResp = true; if (Object.prototype.hasOwnProperty.call(p, 'plazo_respuesta')) S.colPlazo = true; return p; });
       if (!rs[2].error) { S.listas = {}; (rs[2].data || []).forEach(function (r) { if (Array.isArray(r.valores)) S.listas[r.id] = r.valores; }); }
       S.cargado = true; S.ultimaCarga = Date.now();
     }).catch(function (e) { console.error('Calidad: error cargando', e); }).then(function () { S.cargando = null; });
@@ -487,6 +487,42 @@
     if (!l.length && !hint) { hint = document.createElement('div'); hint.className = 'fm-hint pq-sin-personal'; sel.parentNode.appendChild(hint); }
     if (hint) hint.textContent = l.length ? '' : 'Nadie tiene todavía el permiso "Responsable de acciones": asignalo en ⚙ → Calidad → Personal de Calidad.';
   }
+  // ---- Aviso por mail al responsable (función avisos-calidad) ----
+  function avisarAsignacion(p, reenvio) {
+    var sbx = sb();
+    if (!sbx || !sbx.functions) return Promise.resolve();
+    var emp = empPorLegajo(p.responsable_legajo), nom = emp ? nombreEmp(emp) : 'El responsable';
+    return Promise.resolve(sbx.functions.invoke('avisos-calidad', { body: { accion: 'asignado', pac_id: p.id } })).then(function (r) {
+      if (r && !r.error && r.data) {
+        if (r.data.ok) toast((reenvio ? 'Aviso reenviado: ' : 'Le avisamos por mail a ') + (r.data.nombre || nom) + ' (' + r.data.para + ').', 6000);
+        else if (r.data.sin_email) toast((r.data.nombre || nom) + ' no tiene email cargado en su ficha: avisale vos (o cargá su email en RR.HH. → ficha del empleado).', 9000);
+        return;
+      }
+      var st = r && r.error && r.error.context && r.error.context.status;
+      if (st === 404 || /failed to send|failed to fetch/i.test((r && r.error && r.error.message) || '')) { toast('Los avisos por mail todavía no están activados (falta publicar la función avisos-calidad): avisale vos a ' + nom + '.', 8000); return; }
+      return (r.error.context && r.error.context.json ? r.error.context.json().catch(function () { return {}; }) : Promise.resolve({})).then(function (j) {
+        toast('No se pudo mandar el mail a ' + nom + ': ' + ((j && j.error) || 'error') + '. Avisale vos.', 9000);
+      });
+    }).catch(function () { toast('No se pudo mandar el mail a ' + nom + '. Avisale vos.', 7000); });
+  }
+  var TIPO_AVISO = { asignado: 'asignación', sin_responder: 'recordatorio (sin responder)', accion_vencida: 'recordatorio (fecha vencida)' };
+  function mostrarAvisos(p) {
+    var est = $('pq-resp-estado'), sbx = sb();
+    if (!sbx || !est) return;
+    Promise.resolve(sbx.from('calidad_avisos').select('*').eq('pac_id', p.id).order('creado', { ascending: false }).limit(3)).then(function (r) {
+      if (!r || r.error || !$('pac-overlay').classList.contains('show') || S.editPac !== p.id) return;
+      var viejo = est.querySelector('.pq-avisos'); if (viejo) viejo.remove();
+      var l = r.data || [];
+      if (!l.length) return;
+      var div = document.createElement('span'); div.className = 'pq-avisos';
+      div.innerHTML = l.map(function (a) {
+        var f = new Date(a.creado), fh = isNaN(f) ? '' : f.toLocaleDateString('es-AR') + ' ' + f.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        return a.ok ? '✉ ' + esc(TIPO_AVISO[a.tipo] || a.tipo) + ' enviado el ' + fh + ' a ' + esc((a.para || []).join(', '))
+          : '<span class="mal">⚠ ' + esc(TIPO_AVISO[a.tipo] || a.tipo) + ' del ' + fh + ' no salió: ' + esc(a.error || '') + '</span>';
+      }).join('<br>');
+      est.appendChild(div);
+    });
+  }
   function abrirPac(id, precarga) {
     var p = id ? S.pacs.find(function (x) { return x.id === id; }) : null;
     cargarPersonal().then(function () { if ($('pac-overlay').classList.contains('show')) { var v = $('pq-responsable').value || (p && p.responsable_legajo) || ''; llenarResponsable(v); soloLectura('pac-modal', 'pq-save', 'pq-anular', p, G.canEdit('ncpac')); } });
@@ -500,11 +536,17 @@
     llenarSelect('pq-ef-resultado', RESULTADOS_EFICACIA.slice(1), d.eficacia_resultado || '', 'Pendiente');
     llenarSelect('pq-estado', ESTADOS_PAC, d.estado || 'Abierta');
     llenarResponsable(d.responsable_legajo || '');
+    $('pq-plazo').value = d.plazo_respuesta || '';
+    $('pq-plazo-f').hidden = !S.colPlazo;
     var est = $('pq-resp-estado');
     if (p && p.responsable_legajo) {
       est.hidden = false;
-      est.textContent = p.resp_completo_en ? '✍ ' + (p.resp_completo_por || 'El responsable') + ' completó los puntos 2, 3 y 4 el ' + fmtFecha(p.resp_completo_en) + '.'
-        : '⏳ Esperando que el responsable complete los puntos 2, 3 y 4 desde el fichaje.';
+      est.innerHTML = p.resp_completo_en ? '✍ ' + esc(p.resp_completo_por || 'El responsable') + ' completó los puntos 2, 3 y 4 el ' + fmtFecha(p.resp_completo_en) + '.'
+        : '⏳ Esperando que el responsable complete los puntos 2, 3 y 4 desde el fichaje' + (p.plazo_respuesta ? ' (plazo: ' + fmtFecha(p.plazo_respuesta) + ')' : '') + '.' +
+          (G.canEdit('ncpac') && !anulado(p) ? '<button type="button" class="pq-reenviar" id="pq-reenviar" title="Le manda de nuevo el mail con la acción asignada">✉ Reenviar aviso</button>' : '');
+      var rb = $('pq-reenviar');
+      if (rb) rb.addEventListener('click', function () { rb.disabled = true; avisarAsignacion(p, true).then(function () { rb.disabled = false; mostrarAvisos(p); }); });
+      mostrarAvisos(p);
     } else est.hidden = true;
     var ids = (p ? p.reclamo_ids : S.pacDesdeReclamos) || [];
     $('pq-reclamos').textContent = ids.length ? 'Reclamos vinculados: ' + ids.map(function (rid) { var r = S.reclamos.find(function (x) { return x.id === rid; }); return r ? 'Nº ' + r.numero : ''; }).filter(Boolean).join(', ') : '';
@@ -514,6 +556,10 @@
   }
   function cerrarPac() { $('pac-overlay').classList.remove('show'); S.editPac = null; S.pacDesdeReclamos = null; }
   $('pq-cancel').addEventListener('click', cerrarPac);
+  // al elegir responsable, plazo para responder sugerido: 7 días (se puede cambiar)
+  $('pq-responsable').addEventListener('change', function () {
+    if (this.value && !$('pq-plazo').value) $('pq-plazo').value = G.sumarDias($('pq-fecha').value || hoy(), 7);
+  });
   $('pq-nuevo').addEventListener('click', function () { abrirPac(null); });
   $('pq-body').addEventListener('click', function (e) { var tr = e.target.closest('tr[data-id]'); if (tr) abrirPac(tr.dataset.id); });
   $('pq-save').addEventListener('click', function () {
@@ -528,6 +574,7 @@
     p.eficacia_resultado = $('pq-ef-resultado').value; p.estado = $('pq-estado').value || 'Abierta';
     var respL = $('pq-responsable').value;
     p.responsable_legajo = respL ? Number(respL) : null;
+    if (S.colPlazo) p.plazo_respuesta = p.responsable_legajo ? ($('pq-plazo').value || null) : null;
     // El responsable figura también en la corrección y en la acción si estaban vacías.
     var re = empPorLegajo(respL);
     if (re) { if (!p.resp_correccion) p.resp_correccion = nombreEmp(re); if (!p.resp_accion) p.resp_accion = nombreEmp(re); }
@@ -535,8 +582,10 @@
     if (p.estado === 'Cerrada' && !p.eficacia_resultado) { toast('Antes de cerrarla, cargá el resultado de la verificación de eficacia (o "No aplica").', 6000); return; }
     var vinculados = previo ? [] : (S.pacDesdeReclamos || []);
     if (p.responsable_legajo && !S.colResp) { toast('Para asignar un responsable falta correr base-de-datos/calidad-empleados.sql en Supabase.', 7000); return; }
-    guardar('calidad_pac', p, S.colResp ? COLS_PAC.concat(COLS_PAC_RESP) : COLS_PAC, S.pacs).then(function (ok) {
+    var respNuevo = p.responsable_legajo && (!previo || Number(previo.responsable_legajo || 0) !== p.responsable_legajo);
+    guardar('calidad_pac', p, S.colResp ? COLS_PAC.concat(COLS_PAC_RESP, S.colPlazo ? ['plazo_respuesta'] : []) : COLS_PAC, S.pacs).then(function (ok) {
       if (!ok) return;
+      if (respNuevo) avisarAsignacion(p);
       vinculados.forEach(function (rid) {
         var r = S.reclamos.find(function (x) { return x.id === rid; });
         if (r) guardar('calidad_reclamos', Object.assign({}, r, { pac_id: p.id }), COLS_REC, S.reclamos);

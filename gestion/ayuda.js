@@ -161,6 +161,7 @@
         { t: "Con <b>+ Nueva acción de mejora</b> cargás el hallazgo con su origen, clasificación y proceso. El número (ej. 12-26) se pone solo al guardar.", foco: "#pq-nuevo" },
         { t: "La ficha sigue los pasos de la planilla: 1 hallazgo, 2 riesgo y causa, 3 corrección, 4 acción correctiva, 5 seguimiento y 6 verificación de eficacia." },
         { t: "En el punto 1 elegís el <b>Responsable de la acción</b>: un empleado con ese permiso. Él completa los puntos <b>2, 3 y 4</b> desde el fichaje (Mis acciones de mejora) y le aparece un aviso con las que tiene pendientes." },
+        { t: "Al guardar la acción con un responsable nuevo, <b>le llega un mail</b> con el número, el hallazgo y el link al fichaje (si tiene el email cargado en su ficha de RR.HH.; si no, te aviso para que le avises vos). Si pasa el <b>plazo para responder</b> sin que complete su parte, o vence la fecha límite de la acción, el sistema le manda un recordatorio a él y a Calidad (de lunes a viernes, una vez por semana como mucho)." },
         { t: "En la lista, <b>⏳</b> quiere decir que el responsable todavía no las completó y <b>✍</b> que ya las envió. Al abrirla ves quién y cuándo. Calidad sigue con el seguimiento y la eficacia, y puede corregir todo." },
         { t: "Las fechas límite vencidas se ven en rojo con ⚠. Para pasarla a <b>Cerrada</b> hay que cargar el resultado de la eficacia (o \"No aplica\")." },
         { t: "Desde la ficha la podés <b>🖨 Imprimir</b>. Si se cargó mal, no se borra: se <b>anula</b> con un motivo." },
