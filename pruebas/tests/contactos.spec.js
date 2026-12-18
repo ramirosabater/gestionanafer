@@ -36,7 +36,7 @@ async function entrar(page, email, extra) {
     };
   });
   const errores = await abrirGestion(page, datos(extra), { email });
-  const card = page.locator("#home-grid .area-card", { hasText: "Atención al cliente" });
+  const card = page.locator("#home-grid .area-card", { hasText: "Comercial" });
   if (await card.count()) await card.click();
   await expect(page.locator("#view-contactos")).toBeVisible();
   return errores;
@@ -44,8 +44,10 @@ async function entrar(page, email, extra) {
 
 test("carga rápida: pedido y reclamo de producto que pasa a Calidad; historial del cliente", async ({ page }) => {
   const errores = await entrar(page, "oficina@anafer.test");
-  // la oficina solo ve su área y entra directo
+  // la oficina solo ve Comercial › Atención al cliente (sin el tablero) y entra directo
   await expect(page.locator("#tab-tableros")).toBeHidden();
+  await expect(page.locator("#tab-comercial-link")).toBeHidden();
+  await expect(page.locator("#brand-tag")).toHaveText("Comercial");
   await expect(page.locator("#ct-carga")).toBeVisible();
   await expect(page.locator("#ct-campos")).toBeHidden();
   // pedido por WhatsApp
@@ -134,6 +136,9 @@ test("pendientes: ordenados por antigüedad con días abiertos; resolver pide c�
 
 test("estadísticas del período y registro con filtros y búsqueda", async ({ page }) => {
   const errores = await entrar(page, "admin@anafer.test");
+  // Comercial: Atención al cliente + pestaña que lleva al Tablero comercial
+  await expect(page.locator("#tab-contactos")).toBeVisible();
+  await expect(page.locator("#tab-comercial-link")).toHaveAttribute("href", "comercial-dashboard.html");
   await page.selectOption("#ct-f-periodo", "30");
   // registro: el anulado no se cuenta
   await expect(page.locator("#ct-body tr")).toHaveCount(5);

@@ -208,7 +208,7 @@
     ],
     atencion: [
       { titulo: "Registrar un contacto", pasos: [
-        { t: "Cada vez que un cliente llama, escribe por WhatsApp, redes o email, o viene a la oficina, lo anotamos acá. Así hay <b>seguimiento</b> y <b>estadísticas</b>." },
+        { t: "Cada vez que un cliente llama, escribe por WhatsApp, redes o email, o viene a la oficina, lo anotamos acá, en <b>Comercial › Atención al cliente</b>. Así hay <b>seguimiento</b> y <b>estadísticas</b>. El <b>📊 Tablero comercial</b> está en la pestaña de al lado." },
         { t: "Primero tocá por dónde vino (<b>Canal</b>): queda elegido el último que usaste. Después, <b>qué es</b>: pedido, reclamo, servicio técnico, consulta, alta o baja.", foco: "#ct-carga" },
         { t: "Elegí el <b>motivo</b> y escribí el <b>cliente</b> (te sugiero los que ya están). Si ya se contactó antes, te aviso cuántas veces y si tiene algo pendiente, y completo el teléfono y la dirección." },
         { t: "Si es un <b>reclamo de producto</b> (calidad del agua o envase), elegí el producto y qué reclama: al guardar <b>pasa solo a Calidad</b> como reclamo de PT, con su número." },
@@ -289,7 +289,7 @@
       ] },
     ],
   };
-  var NOMBRES = { inicio: "Inicio", logistica: "Logística", administracion: "Administración", calidad: "Calidad", tableros: "Dashboards", atencion: "Atención al cliente", comercial: "Comercial", rrhh: "Recursos Humanos" };
+  var NOMBRES = { inicio: "Inicio", logistica: "Logística", administracion: "Administración", calidad: "Calidad", tableros: "Dashboards", atencion: "Comercial · Atención al cliente", comercial: "Comercial", rrhh: "Recursos Humanos" };
 
   // ---------------- El sifón ----------------
   var sifN = 0;
@@ -315,6 +315,7 @@
       // calculadora en la mano
       '<g transform="translate(92 120) rotate(8)"><rect x="0" y="0" width="20" height="26" rx="3" fill="#3a3f47"/><rect x="3" y="3" width="14" height="6" rx="1" fill="#b8e0b0"/>' +
       '<g fill="#d7dbe0"><rect x="3" y="12" width="4" height="3"/><rect x="8" y="12" width="4" height="3"/><rect x="13" y="12" width="4" height="3"/><rect x="3" y="17" width="4" height="3"/><rect x="8" y="17" width="4" height="3"/><rect x="13" y="17" width="4" height="3" fill="#e1251b"/></g></g>';
+    if (t === "atencion") t = "comercial";
     if (t === "comercial") accesorios =
       // corbata
       '<path d="M55 106 L65 106 L63 114 L67 150 L60 159 L53 150 L57 114 Z" fill="#e1251b" stroke="#a5140c" stroke-width="1"/>' +

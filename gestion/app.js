@@ -209,7 +209,7 @@
     {id:'ncpac',      label:'Acciones de mejora'},
     {id:'muestreo',   label:'Muestreo diario'},
     {id:'calidash',   label:'Indicadores de calidad'},
-    {id:'contactos',  label:'Registro de contactos'},
+    {id:'contactos',  label:'Atención al cliente (registro de contactos)'},
     {id:'tableros',   label:'Dashboards (todos los módulos)'},
     {id:'comercial',  label:'Tablero comercial', noTab:true},
     {id:'rrhh',       label:'Panel RR.HH.', noTab:true}
@@ -231,17 +231,20 @@
     {id:'tableros', label:'Dashboards', icon:'📈', color:'#0d9488',
      desc:'Los tableros de todos los módulos en un solo lugar, con la lectura de Sifoncito sobre lo que está pasando en la empresa.',
      tabs:['tableros']},
-    {id:'atencion', label:'Atención al cliente', icon:'☎️', color:'#0891b2',
-     desc:'Registro de contactos con clientes: pedidos, reclamos, servicio técnico, consultas, altas y bajas, con seguimiento y estadísticas.',
-     tabs:['contactos']},
     {id:'comercial', label:'Comercial', icon:'📊', color:'#2ba9e0', href:'comercial-dashboard.html',
-     desc:'Cumplimiento presupuestario, facturación por unidad de negocio, clientes y altas/bajas.',
-     tabs:['comercial']},
+     desc:'Tablero comercial (cumplimiento, facturación, clientes, altas y bajas) y Atención al cliente: registro de contactos con seguimiento y estadísticas.',
+     tabs:['contactos','comercial']},
     {id:'rrhh', label:'Recursos Humanos', icon:'👥', color:'#e1251b', href:'fichaje/admin.html',
      desc:'Asistencia, presentismo, fichadas, ausencias, legajos, indicadores y reportes.',
      tabs:['rrhh']}
   ];
   function areaById(id){ return AREAS.find(function(a){ return a.id===id; }) || null; }
+  // Un área con página propia (href) se abre directo allá si el perfil no
+  // tiene ninguna pestaña interna de esa área (Comercial sin Atención al cliente).
+  var TABS_DE_PAGINA = ['comercial','rrhh'];
+  function areaDirecta(a){
+    return !!(a && a.href && !a.tabs.some(function(t){ return TABS_DE_PAGINA.indexOf(t)===-1 && tabPermiso(t)!=='oculta'; }));
+  }
   // El Dashboard está en Logística y en Administración: cuenta para mostrar
   // un área solo si el perfil no tiene ninguna otra pestaña (ej. un perfil
   // de gerencia que solo mira dashboards ve las dos).
@@ -319,6 +322,13 @@
       if(btn) btn.hidden = oculta;
       if(!oculta) accessibleCount++;
     });
+    // Comercial: el Tablero comercial es otra página; se muestra como pestaña que lleva allá
+    var linkCom = document.getElementById('tab-comercial-link');
+    if(linkCom){
+      var verLink = state.area==='comercial' && tabPermiso('comercial')!=='oculta';
+      linkCom.hidden = !verLink;
+      if(verLink) accessibleCount++;
+    }
     var viewtabs = document.getElementById('viewtabs');
     if(viewtabs) viewtabs.hidden = !state.area || accessibleCount<=1;
     var homeBtn = document.getElementById('home-btn');
@@ -9225,7 +9235,7 @@
       b.type = 'button';
       b.className = 'area-card';
       b.style.setProperty('--ac', a.color);
-      var sinSesion = a.href && !state.sessionEmail;
+      var sinSesion = areaDirecta(a) && !state.sessionEmail;
       b.innerHTML = '<div class="ai">'+a.icon+'</div><h3>'+esc(a.label)+'</h3><p>'+esc(a.desc)+'</p>'+
         '<div class="go">'+(sinSesion ? 'Para entrar a Comercial ingresá con tu email' : 'Entrar →')+'</div>';
       if(sinSesion) b.disabled = true;
@@ -9252,9 +9262,9 @@
   function openArea(id){
     var a = areaById(id);
     if(!a || !areaVisible(a)) return;
-    if(a.href){ window.location.href = a.href; return; }
+    if(areaDirecta(a)){ window.location.href = a.href; return; }
     state.area = id;
-    document.body.dataset.area = id; // para la ayuda (ayuda.js)
+    document.body.dataset.area = id==='comercial' ? 'atencion' : id; // para la ayuda (ayuda.js); en Gestión, Comercial es Atención al cliente
     document.body.style.setProperty('--area-color', a.color || '#e1251b'); // color de la sección activa en el menú
     try{ localStorage.setItem('hdr_area', id); }catch(e){}
     var prev = state.view;
@@ -9274,13 +9284,13 @@
   function enterApp(){
     document.getElementById('who-fields').style.display = canEditAnything() ? 'contents' : 'none';
     var areas = visibleAreas();
-    if(areas.length===1 && areas[0].href && state.sessionEmail){ state.redirigiendo = true; window.location.href = areas[0].href; return; } // sin mostrar nada antes de irse
+    if(areas.length===1 && areaDirecta(areas[0]) && state.sessionEmail){ state.redirigiendo = true; window.location.href = areas[0].href; return; } // sin mostrar nada antes de irse
     updateAuthVisibility();
     var saved = null;
     try{ saved = localStorage.getItem('hdr_area'); }catch(e){}
-    var internas = areas.filter(function(a){ return !a.href; });
-    if(areas.length===1 && !areas[0].href) openArea(areas[0].id);
-    else if(saved && areaById(saved) && !areaById(saved).href && areaVisible(areaById(saved))) openArea(saved);
+    var internas = areas.filter(function(a){ return !areaDirecta(a); });
+    if(areas.length===1 && !areaDirecta(areas[0])) openArea(areas[0].id);
+    else if(saved && areaById(saved) && !areaDirecta(areaById(saved)) && areaVisible(areaById(saved))) openArea(saved);
     else if(!areas.length || (internas.length===0 && !state.sessionEmail)){ state.area = null; showHome(); }
     else showHome();
     refreshTabVisibility();
@@ -9356,7 +9366,7 @@
       document.getElementById('login-error').style.display = 'none';
       if(opts && opts.recargar){
         var areas = visibleAreas();
-        if(areas.length===1 && areas[0].href){ state.redirigiendo = true; window.location.href = areas[0].href; return true; }
+        if(areas.length===1 && areaDirecta(areas[0])){ state.redirigiendo = true; window.location.href = areas[0].href; return true; }
         try{ localStorage.removeItem('hdr_area'); }catch(e){}   // después de ingresar, siempre al inicio
         state.redirigiendo = true;
         window.location.reload();

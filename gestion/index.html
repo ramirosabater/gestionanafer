@@ -650,6 +650,7 @@
   .viewtab:hover{background:var(--menu-soft); color:var(--menu-navy);}
   .viewtab.active, .viewtab.active:hover{background:var(--area-color, #e1251b); color:#fff;}
   .viewtab[hidden]{display:none;}
+  a.viewtab{text-decoration:none;}
   .vt-ico{font-size:15px; line-height:1;}
   .menu-sub{background:var(--menu-sub-bg); border-top:1px solid var(--menu-line); padding:6px 12px;}
   .menu-sub[hidden]{display:none;}
@@ -1325,7 +1326,8 @@
     <button class="viewtab" id="tab-ncpac"><span class="vt-ico" aria-hidden="true">📋</span>Acciones de mejora</button>
     <button class="viewtab" id="tab-muestreo"><span class="vt-ico" aria-hidden="true">🧪</span>Muestreo diario</button>
     <button class="viewtab" id="tab-calidash"><span class="vt-ico" aria-hidden="true">📈</span>Indicadores</button>
-    <button class="viewtab" id="tab-contactos"><span class="vt-ico" aria-hidden="true">☎️</span>Registro de contactos</button>
+    <button class="viewtab" id="tab-contactos"><span class="vt-ico" aria-hidden="true">☎️</span>Atención al cliente</button>
+    <a class="viewtab" id="tab-comercial-link" href="comercial-dashboard.html" hidden><span class="vt-ico" aria-hidden="true">📊</span>Tablero comercial ↗</a>
     <button class="viewtab" id="tab-tableros"><span class="vt-ico" aria-hidden="true">📈</span>Dashboards</button>
   </div>
   <div class="menu-sub" id="menu-sub" hidden></div>
@@ -1999,7 +2001,7 @@
 
   <div id="view-contactos" hidden>
     <div class="toolbar">
-      <div style="font-size:12.5px; color:var(--ink-2);">Atención al cliente · cada llamada, WhatsApp, mensaje o visita: pedidos, reclamos, servicio técnico, consultas, altas y bajas</div>
+      <div style="font-size:12.5px; color:var(--ink-2);">Comercial › Atención al cliente · cada llamada, WhatsApp, mensaje o visita: pedidos, reclamos, servicio técnico, consultas, altas y bajas</div>
     </div>
     <div class="ct-aviso" id="ct-aviso" hidden></div>
     <section class="ct-carga" id="ct-carga" hidden>
