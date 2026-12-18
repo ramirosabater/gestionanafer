@@ -165,6 +165,19 @@ function muEvaluar(p: { t: string; min?: number | null; max?: number | null }, v
   return 'ok';
 }
 
+// Atención al cliente: llamadas del sistema y productos de Dispenser FC
+// (mismos códigos que gestion/comercial-atencion.js).
+const LLAMADAS_AT = ['ll_dp', 'll_rs', 'll_bp', 'll_npr', 'll_pp_llamada', 'll_pp_redes', 'll_pp_email', 'll_pp_wpp'];
+const DFC_NOMBRES: Record<string, string> = { 'VENTA MAQUINA FRIO CALOR': '32', 'VDFC': '32', 'CANILLAS DE DISPENSER': '36', 'CDISP': '36', 'REPUESTOS MAQ F C': '63', 'REPMFC': '63', 'SERVICIO TECNICO SANEO DE DISPENSER': '37' };
+export function codigoDFC(clave: unknown, producto: unknown): string {
+  const c = String(clave ?? '').trim().replace(/^0+(?=\d)/, '');
+  if (['32', '36', '63', '37'].includes(c)) return c;
+  const k = String(producto ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
+  if (DFC_NOMBRES[k]) return DFC_NOMBRES[k];
+  const m = k.match(/^(\d+)\b/);
+  return m && ['32', '36', '63', '37'].includes(m[1]) ? m[1] : '';
+}
+
 export function calcular(D: Datos, hoy: string): Modulo[] {
   const ymAct = hoy.slice(0, 7);
   const mods: Modulo[] = [];
@@ -323,6 +336,53 @@ export function calcular(D: Datos, hoy: string): Modulo[] {
     };
   });
 
+  // ---------- Atención al cliente (Comercial) ----------
+  // Dispenser FC sale de la facturación (productos 32, 36/63 y 37); si el mes
+  // no tiene facturación, de lo importado de la planilla. Las llamadas se
+  // cargan a mano (comercial_atencion_mes). Si no hay nada, no se muestra.
+  (() => {
+    const at = D.comercial_atencion_mes || [], prods = D.comercial_producto_mensual || [];
+    const dfc: Record<string, { venta: number; total: number }> = {};
+    prods.forEach((r) => {
+      const c = codigoDFC(r.producto_clave, r.producto); if (!c) return;
+      const k = r.anio + '-' + String(r.mes).padStart(2, '0');
+      const e = dfc[k] || (dfc[k] = { venta: 0, total: 0 });
+      if (c === '32') e.venta += n(r.real_qty);
+      e.total += n(r.real_monto);
+    });
+    const conFact = new Set((D.comercial_mensual || []).filter((r) => r.unidad === 'Compañía' && n(r.real_monto) > 0).map((r) => r.anio + '-' + String(r.mes).padStart(2, '0')));
+    at.forEach((f) => {
+      const k = String(f.periodo).slice(0, 7);
+      if (!conFact.has(k) && !dfc[k] && (f.dfc_venta != null || f.dfc_total != null)) dfc[k] = { venta: n(f.dfc_venta), total: n(f.dfc_total) };
+    });
+    const llam = (f: Fila) => LLAMADAS_AT.reduce((t, c) => t + n(f[c]), 0);
+    const conLlam = at.filter((f) => LLAMADAS_AT.some((c) => f[c] != null));
+    const ymDfc = Object.keys(dfc).filter((k) => k < ymAct).sort().pop();
+    const ymLl = conLlam.map((f) => String(f.periodo).slice(0, 7)).filter((k) => k < ymAct).sort().pop();
+    if (!ymDfc && !ymLl) return;
+    seguro('atencion', 'Atención al cliente', '☎️', '#8b5cf6', () => {
+      const tarjetas: Tarjeta[] = [], lecturas: Lect[] = [];
+      if (ymDfc) {
+        const sv = mesesHasta(ymDfc, 24).map((k) => ({ ym: k, v: dfc[k] ? dfc[k].venta : 0 }));
+        const st = mesesHasta(ymDfc, 24).map((k) => ({ ym: k, v: dfc[k] ? dfc[k].total : 0 }));
+        const e = dfc[ymDfc], v = variacion(e.venta, promedio(sv.slice(-7, -1).map((x) => x.v)), true);
+        tarjetas.push({ label: 'Dispensers F/C vendidos en ' + MES_LARGO[Number(ymDfc.slice(5, 7)) - 1], valor: fmtN(e.venta), sub: fmtPlata(e.total) + ' entre máquinas, repuestos y servicios', tono: v.tono });
+        lecturas.push(...leerSerie({ nombre: 'La venta de dispensers F/C', serie: sv, subirEsBueno: true, mesEnCurso: false, hoy }));
+        lecturas.push(...leerSerie({ nombre: 'La facturación de dispenser F/C', serie: st, subirEsBueno: true, fmt: fmtPlata, mesEnCurso: false, hoy }).filter((x) => x.tono !== 'info'));
+      }
+      if (ymLl) {
+        const porMes: Record<string, number> = {}; conLlam.forEach((f) => { porMes[String(f.periodo).slice(0, 7)] = llam(f); });
+        const sl = mesesHasta(ymLl, 24).map((k) => ({ ym: k, v: porMes[k] || 0 }));
+        const f = conLlam.find((x) => String(x.periodo).slice(0, 7) === ymLl)!, tot = llam(f);
+        const v = variacion(tot, promedio(sl.slice(-7, -1).map((x) => x.v)), null);
+        tarjetas.push({ label: 'Llamadas del sistema en ' + MES_LARGO[Number(ymLl.slice(5, 7)) - 1], valor: fmtN(tot), sub: v.txt, tono: 'info' });
+        if (tot) tarjetas.push({ label: 'Pedidos por WhatsApp', valor: fmtPct(n(f.ll_pp_wpp) / tot), sub: fmtN(n(f.ll_pp_wpp)) + ' de ' + fmtN(tot) + ' llamadas', tono: 'info' });
+        lecturas.push(...leerSerie({ nombre: 'Las llamadas del sistema', serie: sl, subirEsBueno: null, mesEnCurso: false, hoy }));
+      }
+      return { tarjetas, lecturas };
+    });
+  })();
+
   // ---------- RR.HH. ----------
   seguro('rrhh', 'RR.HH.', '👥', '#e1251b', () => {
     if (!D.empleados) throw new Error('No se pudieron leer los empleados.');
@@ -472,7 +532,7 @@ async function todas(sb: any, tabla: string, cols = '*', filtro?: (q: any) => an
 // deno-lint-ignore no-explicit-any
 export async function leerDatos(sb: any): Promise<Datos> {
   const hace13 = new Date(); hace13.setMonth(hace13.getMonth() - 13); hace13.setDate(1);
-  const [trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes] = await Promise.all([
+  const [trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes, comercial_atencion_mes, comercial_producto_mensual] = await Promise.all([
     todas(sb, 'trips', 'id,date,truck,route_id'), todas(sb, 'visits', 'id,date'), todas(sb, 'trucks', 'id,label,active,scope'),
     todas(sb, 'facturas', 'id,fecha,monto,estado,anulado_en'), todas(sb, 'ordenes_pago', 'id,fecha,monto,estado,tipo,aplicaciones,factura_ids,anulado_en'),
     todas(sb, 'cuentas', 'id,tipo,saldo_inicial'), todas(sb, 'movimientos', 'id,cuenta_id,fecha,tipo,monto,anulado_en'),
@@ -480,8 +540,10 @@ export async function leerDatos(sb: any): Promise<Datos> {
     todas(sb, 'calidad_muestreo', 'id,fecha,valores,anulado_en'), todas(sb, 'calidad_listas', 'id,valores', (q) => q.eq('id', 'muestreo_parametros')),
     todas(sb, 'comercial_mensual', 'anio,mes,unidad,presu_monto,real_monto'), todas(sb, 'empleados', 'legajo,sector,activo'),
     todas(sb, 'fichajes', 'id,legajo,tipo,estado,autorizado,timestamp', (q) => q.gte('timestamp', hace13.toISOString()).order('timestamp').order('id')),
+    todas(sb, 'comercial_atencion_mes', '*'),
+    todas(sb, 'comercial_producto_mensual', 'anio,mes,producto,producto_clave,real_qty,real_monto', (q) => q.gte('anio', new Date().getFullYear() - 2).gt('real_qty', 0)),
   ]);
-  return { trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes };
+  return { trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes, comercial_atencion_mes, comercial_producto_mensual };
 }
 const EMAIL_OK = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 

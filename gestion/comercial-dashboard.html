@@ -36,7 +36,7 @@
   .hero-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
   .hero-nav{display:flex;gap:6px}
   a.chip{text-decoration:none;display:inline-block}
-  body.solo-ver #factImport,body.solo-ver #presuImport,body.solo-ver #abImport,body.solo-ver #cliImport,body.solo-ver label[for=cliMes],body.solo-ver #cliMes{display:none}
+  body.solo-ver #atCargar,body.solo-ver #factImport,body.solo-ver #presuImport,body.solo-ver #abImport,body.solo-ver #cliImport,body.solo-ver label[for=cliMes],body.solo-ver #cliMes{display:none}
   .hbtn{font:inherit;font-size:12.5px;font-weight:700;border-radius:10px;padding:8px 13px;cursor:pointer;background:#fff;color:var(--navy);border:1px solid #fff}
   .hbtn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
   .hbtn:disabled{opacity:.6;cursor:default}
@@ -132,6 +132,23 @@
   .cbar .t{width:70px;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
   .cbar .t div{height:100%;border-radius:3px}
   .empty{color:var(--muted);font-size:12.5px;padding:14px 4px}
+
+  /* Atención al cliente */
+  .at-tiles{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+  .at-tab td,.at-tab th{padding:7px 8px;white-space:nowrap}
+  .at-tab tfoot td{font-weight:800;border-top:1px solid var(--line);border-bottom:none}
+  .at-bar{display:inline-block;width:54px;height:6px;border-radius:3px;background:var(--track);overflow:hidden;vertical-align:middle}
+  .at-bar i{display:block;height:100%;border-radius:3px}
+  .at-orig{font-size:10px;font-weight:700;color:#b45309;background:#fef3c7;border-radius:6px;padding:1px 6px;margin-left:4px}
+  .ovl2{position:fixed;inset:0;background:rgba(20,30,50,.45);display:none;align-items:flex-start;justify-content:center;z-index:150;padding:30px 14px;overflow:auto}
+  .ovl2.show{display:flex}
+  .ovl2 .modal{max-width:520px}
+  .ovl2 select{width:100%;font:inherit;padding:10px 12px;border:1px solid #cfd6dd;border-radius:10px;background:#fff}
+  .at-campos{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  .at-grupo{grid-column:1/-1;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--navy);margin:8px 0 6px;border-bottom:1px solid var(--line);padding-bottom:4px}
+  .at-f label{font-size:11.5px}
+  .at-tot{grid-column:1/-1;font-size:13px;color:var(--ink2);margin:-2px 0 10px}
+  @media(max-width:640px){ .at-campos{grid-template-columns:1fr} }
 
   /* Login */
   .overlay{position:fixed;inset:0;background:linear-gradient(115deg,#1e3a7b 0%,#2c4f9e 55%,#2c7fcf 100%);display:none;align-items:center;justify-content:center;z-index:200;padding:16px}
@@ -268,9 +285,36 @@
       <div id="clientes" class="rank"></div>
     </section>
   </div>
+
+  <div class="grid">
+    <section class="card panel" id="atencion">
+      <div class="ph">
+        <div><h2 style="--a:var(--violet)">Atención al cliente · Dispenser FC</h2><p id="atDispSub">Sale de la facturación (productos 32, 36/63 y 37)</p></div>
+        <div class="acts"><button id="atCargar" class="pbtn" title="Cargar las llamadas del sistema y los pedidos de servicio técnico de un mes">✎ Cargar mes</button></div>
+      </div>
+      <div id="atAviso" class="msg"></div>
+      <div id="atDisp"></div>
+    </section>
+    <section class="card panel">
+      <div class="ph"><div><h2 style="--a:var(--sky)">Atención al cliente · Llamadas del sistema</h2><p id="atLlamSub">Carga manual mensual</p></div></div>
+      <div id="atLlam"></div>
+    </section>
+  </div>
+</div>
+<div class="ovl2" id="atOverlay" role="dialog" aria-modal="true" aria-labelledby="atTitulo">
+  <div class="modal">
+    <h3 id="atTitulo">Atención al cliente · Cargar mes</h3>
+    <div class="sub">Llamadas del sistema y pedidos de servicio técnico. Lo que dejes vacío queda sin dato. Dispenser FC no se carga: sale de la facturación.</div>
+    <div class="field"><label for="atMes">Mes</label><select id="atMes"></select></div>
+    <div class="at-campos" id="atCampos"></div>
+    <div class="at-tot">Total de llamadas del mes: <b id="atTotal">0</b></div>
+    <div id="atMsg" class="msg"></div>
+    <div class="modal-actions"><button class="btn" id="atCancelar" type="button">Cancelar</button><button class="btn primary" id="atGuardar" type="button">Guardar</button></div>
+  </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="productos.js"></script>
+<script src="comercial-atencion.js"></script>
 <script src="config.js"></script>
 <script src="turnstile.js"></script>
 <script>
@@ -439,6 +483,7 @@ async function cargar(preferAnio){
       sbFetch(SUPABASE_URL+'/rest/v1/comercial_altas_bajas?select=*&limit=50000',{headers:H()}).then(r=>r.json()).catch(()=>[]),
     ]);
     MENSUAL=Array.isArray(m)?m:[]; AB=Array.isArray(ab)?ab:[];
+    if(window.AtencionComercial) await AtencionComercial.cargar(ctxAtencion());
     if(!MENSUAL.length){ $("estado").textContent="No hay datos. ¿Corriste supabase/migracion_multianio.sql?"; return; }
     const anios=[...new Set(MENSUAL.map(r=>r.anio))].sort((a,b)=>a-b);
     const conReal=anios.filter(a=>MENSUAL.some(r=>r.anio===a && r.unidad==='Compañía' && Number(r.real_monto)>0));
@@ -468,7 +513,7 @@ async function setAnio(anio){
   const pr={};
   (Array.isArray(prods)?prods:[]).forEach(r=>{
     const k=r.unidad+'|'+r.mes+'|'+r.producto_clave;
-    const e=pr[k]||(pr[k]={unidad:r.unidad,mes:r.mes,producto:r.producto,presu_qty:0,presu_monto:0,real2026_qty:0,real2026_monto:0,real2025_qty:0,real2025_monto:0});
+    const e=pr[k]||(pr[k]={unidad:r.unidad,mes:r.mes,clave:r.producto_clave,producto:r.producto,presu_qty:0,presu_monto:0,real2026_qty:0,real2026_monto:0,real2025_qty:0,real2025_monto:0});
     if(r.anio===ANIO){ e.producto=r.producto; e.presu_qty=n(r.presu_qty); e.presu_monto=n(r.presu_monto); e.real2026_qty=n(r.real_qty); e.real2026_monto=n(r.real_monto); }
     else { e.real2025_qty=n(r.real_qty); e.real2025_monto=n(r.real_monto); }
   });
@@ -925,6 +970,13 @@ function render(){
     : '<div class="empty">No hay datos de altas/bajas para este período. Cargá el archivo mensual.</div>';
 
   renderClientes();
+  if(window.AtencionComercial) AtencionComercial.render(ctxAtencion());
+}
+// Contexto para el cuadro de Atención al cliente (comercial-atencion.js)
+function ctxAtencion(){
+  const conFact=[]; REF.forEach(r=>{ if(r.unidad==='Compañía' && Number(r.real2026_monto)>0) conFact.push(r.mes-1); });
+  return {anio:ANIO, desde:mesDesde, hasta:mesHasta, unidad:$("unidad").value, prod:PROD, mesesConFacturacion:conFact,
+    normU, sbFetch, H, url:SUPABASE_URL};
 }
 
 async function renderClientes(){

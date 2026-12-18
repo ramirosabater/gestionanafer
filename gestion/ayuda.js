@@ -212,11 +212,13 @@
         { t: "Filtrás por <b>unidad de negocio</b>, <b>año</b> y rango de meses.", foco: "#unidad" },
         { t: "Los indicadores resumen el período y el cumplimiento contra el presupuesto.", foco: "#kpis" },
         { t: "Más abajo: evolución mensual, participación por unidad, cumplimiento, altas y bajas, top productos y principales clientes.", foco: "#evol" },
+        { t: "Al final está <b>Atención al cliente</b>: <b>Dispenser FC</b> (máquinas vendidas, repuestos y servicios, que salen solos de la facturación de los productos 32, 36/63 y 37) y las <b>Llamadas del sistema</b> de cada mes.", foco: "#atencion" },
       ] },
       { titulo: "Cargar los datos del mes", pasos: [
         { t: "<b>📄 Cargar facturación del mes</b>: subís el archivo Facturación_&lt;Mes&gt;_&lt;Año&gt; del sistema.", foco: "#factImport" },
         { t: "<b>📊 Cargar presupuesto</b>: la planilla de cumplimiento con las filas PRESUPUESTADO del año.", foco: "#presuImport" },
         { t: "Las altas y bajas de clientes y la lista de clientes se importan desde el botón de su propio cuadro.", foco: "#abImport" },
+        { t: "Las <b>llamadas del sistema</b> y los <b>pedidos de servicio técnico</b> se cargan a mano con <b>✎ Cargar mes</b>, en Atención al cliente. Si el mes ya estaba cargado, se corrige.", foco: "#atCargar" },
       ] },
     ],
     rrhh: [
