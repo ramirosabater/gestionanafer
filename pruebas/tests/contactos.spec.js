@@ -234,3 +234,58 @@ test("✉ Sectores y avisos: cargar emails de cada sector", async ({ page }) => 
   await expect(page.locator("#ct-derivar option")).toContainText(["Depósito"]);
   expect(errores).toEqual([]);
 });
+
+async function simularDrive(page) {
+  const llamadas = [];
+  await page.route(/\/functions\/v1\/adjuntos-drive$/, async (r) => {
+    const req = r.request(), ct = req.headers()["content-type"] || "";
+    let b;
+    if (ct.includes("multipart/form-data")) {
+      const cuerpo = req.postDataBuffer().toString("utf8");
+      const campo = (n) => (cuerpo.match(new RegExp(`name="${n}"\\r\\n\\r\\n([^\\r]*)`)) || [])[1];
+      b = { accion: campo("accion"), modulo: campo("modulo"), carpetas: JSON.parse(campo("carpetas") || "[]"), archivo: (cuerpo.match(/filename="([^"]+)"/) || [])[1] };
+    } else b = JSON.parse(req.postData() || "{}");
+    llamadas.push(b);
+    if (b.accion === "subir") return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, archivo: { id: "DRV" + llamadas.length + "abcdefghij", name: b.archivo, contentType: "image/png", sizeBytes: 9, unidad: true } }) });
+    if (b.accion === "abrir") return r.fulfill({ contentType: "image/png", body: "x" });
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
+  return llamadas;
+}
+const PNG = { name: "bidon.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") };
+
+test("fotos: se suben a Drive (Comercial › Atención al cliente), van con el reclamo a Calidad y se agregan después", async ({ page }) => {
+  const errores = await entrar(page, "oficina@anafer.test");
+  const drive = await simularDrive(page);
+  await page.click('[data-tipo="reclamo"]');
+  await page.selectOption("#ct-motivo", "EE: insecto");
+  await page.selectOption("#ct-prod", "B20A");
+  await page.fill("#ct-cliente", "PAZ ANA");
+  await page.setInputFiles("#ct-adj-input", PNG);
+  await expect(page.locator("#ct-adj-lista")).toContainText("se sube al guardar");
+  await page.click("#ct-guardar");
+  await expect(page.locator("#ct-msg")).toContainText("📎 1 archivo en Drive");
+  await expect(page.locator("#ct-msg")).toContainText("Pasó a Calidad");
+  const subida = drive.find((x) => x.accion === "subir");
+  expect(subida).toMatchObject({ modulo: "comercial", archivo: "bidon.png" });
+  expect(subida.carpetas[0]).toBe("Atención al cliente " + new Date().getFullYear());
+  expect(subida.carpetas[1]).toMatch(/^Contacto Nº /);
+  const w = (await escrituras(page, "comercial_contactos")).map((x) => x[2]);
+  expect(w.pop().adjuntos).toEqual([expect.objectContaining({ id: "DRV1abcdefghij", name: "bidon.png", modulo: "comercial", unidad: true })]);
+  // la foto se sube ANTES de pasar a Calidad (así va con el reclamo)
+  const orden = await page.evaluate(() => window.__S.escrituras.map((x) => x[0] === "__rpc" ? x[1] : x[0]).filter((x) => x === "comercial_contactos" || x === "contacto_a_calidad"));
+  expect(orden.slice(-3)).toEqual(["comercial_contactos", "comercial_contactos", "contacto_a_calidad"]);
+  // agregar una foto a un contacto ya cargado y abrirla
+  await page.locator('#ct-body tr[data-id="c2"]').click();
+  await page.setInputFiles("#ctm-adj-input", { ...PNG, name: "remito.png" });
+  await page.click("#ctm-save");
+  await expect(page.locator("#ct-overlay")).not.toHaveClass(/show/);
+  expect((await escrituras(page, "comercial_contactos")).map((x) => x[2]).pop()).toMatchObject({ id: "c2", adjuntos: [expect.objectContaining({ name: "remito.png" })] });
+  await expect(page.locator('#ct-body tr[data-id="c2"]')).toContainText("📎1");
+  await page.locator('#ct-body tr[data-id="c2"]').click();
+  const popup = page.waitForEvent("popup");
+  await page.locator("#ctm-adj-lista a").click();
+  await (await popup).close();
+  expect(drive.find((x) => x.accion === "abrir")).toMatchObject({ modulo: "comercial" });
+  expect(errores).toEqual([]);
+});

@@ -7,6 +7,7 @@
 //   Administración / Facturas / <proveedor>         (facturas)
 //   Calidad / Reclamos 2026 / Reclamo Nº 12         (fotos de reclamos)
 //   RR.HH. / Legajos / 123 - Pérez, Juan            (documentos y certificados)
+//   Comercial / Atención al cliente 2026 / Contacto Nº 45   (fotos de los contactos)
 //
 // En la unidad solo están el administrador y la CUENTA DE GOOGLE DEL SISTEMA
 // (una cuenta de la empresa que autorizó una vez el acceso) que usa esta función. Nadie navega la unidad: cada usuario sube y abre los
@@ -20,6 +21,7 @@
 //   quitar       usuario con permiso de editar el módulo      manda el archivo a la papelera
 //   documento    RR.HH. (editar)    documento del legajo (queda en empleado_documentos)
 //   certificado  empleado (legajo + PIN)   certificado de una solicitud
+//   contacto     sector con el link del mail (t)  ver una foto de ese contacto
 //   ver          RR.HH. (ver)       documento del legajo registrado en la base
 //   borrar       RR.HH. (editar)    borra el documento del legajo
 //   migrar       RR.HH. (editar)    pasa los legajos del almacenamiento de Supabase (de a 15)
@@ -44,6 +46,9 @@ const MODULOS: Record<string, { carpeta: string; ver: string[]; editar: string[]
   administracion: { carpeta: 'Administración', ver: ['compras', 'pagos', 'tesoreria'], editar: ['compras', 'pagos'] },
   calidad: { carpeta: 'Calidad', ver: ['reclamos', 'ncpac', 'calidash'], editar: ['reclamos', 'ncpac'] },
   rrhh: { carpeta: 'RR.HH.', ver: ['rrhh'], editar: ['rrhh'] },
+  // Comercial › Atención al cliente: las fotos de los contactos. Calidad también
+  // las ve porque viajan con los reclamos de producto que pasan a su módulo.
+  comercial: { carpeta: 'Comercial', ver: ['contactos', 'comercial', 'tableros', 'reclamos', 'ncpac', 'calidash'], editar: ['contactos'] },
 };
 const TIPOS_OK = /^(application\/pdf|image\/[a-z0-9.+-]+|application\/msword|application\/vnd\.openxmlformats-officedocument\.[a-z.]+|application\/vnd\.ms-excel|text\/(plain|csv|xml)|application\/(xml|zip|x-zip-compressed))$/i;
 // Algunos navegadores no mandan el tipo: se deduce de la extensión
@@ -226,6 +231,21 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const { data: r, error } = await admin.rpc('adjuntar_certificado_drive', { p_legajo: legajo, p_pin: pin, p_id: solicitud, p_file_id: up.id, p_nombre: archivo!.name || 'certificado', p_mime: archivo!.type || null, p_tamano: archivo!.size });
       if (error || !r?.ok) { await aPapelera(up.id); return json({ ok: false, motivo: r?.motivo || 'error', error: error?.message }, 400); }
       return json({ ok: true });
+    }
+
+    // ===== Sector que responde con el link del mail (sin usuario): ver una foto del contacto =====
+    if (accion === 'contacto') {
+      const t = String(campos.t || ''), id = String(campos.id || '').replace(/[^A-Za-z0-9_-]/g, '');
+      if (t.length < 40 || !id) return json({ error: 'Link inválido.' }, 400);
+      const { data: c } = await admin.from('comercial_contactos').select('adjuntos').eq('resp_token', t).is('anulado_en', null).maybeSingle();
+      if (!c || !(Array.isArray(c.adjuntos) ? c.adjuntos : []).some((a: { id?: string }) => a && a.id === id)) return json({ error: 'No existe ese archivo.' }, 404);
+      const m = await drive(`/files/${id}?fields=name,mimeType,driveId,appProperties&${ALL}`);
+      const meta = await m.json();
+      if (!m.ok || meta.driveId !== unidad() || meta.appProperties?.modulo !== 'comercial') return json({ error: 'No existe ese archivo.' }, 404);
+      const r = await drive(`/files/${id}?alt=media&${ALL}`);
+      if (!r.ok) return json({ error: 'Drive no devolvió el archivo (' + r.status + ').' }, 502);
+      return new Response(r.body, { headers: { ...CORS, 'Content-Type': meta.mimeType || 'application/octet-stream',
+        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(meta.name || 'archivo')}`, 'Cache-Control': 'no-store' } });
     }
 
     // ===== Adjuntos de cualquier módulo: subir / abrir / quitar =====

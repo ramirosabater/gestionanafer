@@ -41,6 +41,8 @@ create table if not exists public.comercial_contactos (
 );
 -- notas de seguimiento (respuestas del sector y lo que dictamina Calidad)
 alter table public.comercial_contactos add column if not exists notas jsonb not null default '[]'::jsonb;  -- [{en, por, sector, texto, estado}]
+-- fotos y archivos (unidad compartida de Drive: Comercial › Atención al cliente AAAA › Contacto Nº N)
+alter table public.comercial_contactos add column if not exists adjuntos jsonb not null default '[]'::jsonb;  -- [{id, name, contentType, sizeBytes, unidad, modulo:'comercial', subido_por, subido_en}]
 create index if not exists comercial_contactos_fecha_idx on public.comercial_contactos (fecha);
 create index if not exists comercial_contactos_pend_idx on public.comercial_contactos (estado) where estado <> 'resuelto' and anulado_en is null;
 create index if not exists comercial_contactos_cliente_idx on public.comercial_contactos (lower(cliente));
@@ -102,12 +104,13 @@ begin
   select coalesce(max(r.numero), 0) + 1 into nro from calidad_reclamos r where r.anio = v_anio;
   nuevo := 'rec_' || to_char(clock_timestamp(), 'YYMMDDHH24MISSMS') || '_' || substr(md5(random()::text), 1, 4);
   insert into calidad_reclamos (id, numero, anio, fecha, hora, producto, lote, cantidad, desvio, reclamo_cliente, cliente,
-    comentarios, origen, estado, creado_por, actualizado)
+    comentarios, origen, estado, creado_por, actualizado, adjuntos)
   values (nuevo, nro, v_anio, (c.fecha at time zone 'America/Argentina/Buenos_Aires')::date,
     to_char(c.fecha at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI'), prod, left(trim(coalesce(p_lote, '')), 30),
     greatest(1, coalesce(p_cantidad, 1)), coalesce(nullif(trim(p_desvio), ''), 'Otros'), coalesce(p_reclamo, ''), left(c.cliente, 80),
     trim(concat_ws(' · ', nullif(c.detalle, ''), nullif('Tel. ' || nullif(c.telefono, ''), 'Tel. '), nullif(c.direccion, ''), 'Contacto #' || c.numero || ' (' || c.canal || ')')),
-    'Atención al cliente', 'Abierto', coalesce(auth.jwt() ->> 'email', '') || ' (atención al cliente)', now());
+    'Atención al cliente', 'Abierto', coalesce(auth.jwt() ->> 'email', '') || ' (atención al cliente)', now(),
+    coalesce(c.adjuntos, '[]'::jsonb));   -- las fotos del cliente van con el reclamo
   -- el contacto queda en curso, en manos de Calidad (como los reclamos de las sucursales)
   update comercial_contactos set reclamo_id = nuevo, derivado_a = 'Calidad',
     estado = case when estado = 'resuelto' then estado else 'en_curso' end,
@@ -118,6 +121,25 @@ begin
 end $$;
 revoke all on function public.contacto_a_calidad(text, text, text, text, numeric, text) from public, anon;
 grant execute on function public.contacto_a_calidad(text, text, text, text, numeric, text) to authenticated;
+
+-- Fotos agregadas al contacto después de pasarlo a Calidad: se suman al reclamo
+create or replace function public.contacto_sync_calidad(p_id text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c comercial_contactos; n int;
+begin
+  if not public.puede_editar('{contactos}'::text[]) then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
+  select * into c from comercial_contactos where id = p_id;
+  if not found or c.reclamo_id is null then return json_build_object('ok', false, 'motivo', 'sin_reclamo'); end if;
+  update calidad_reclamos r set adjuntos = coalesce(r.adjuntos, '[]'::jsonb) || coalesce((
+      select jsonb_agg(a) from jsonb_array_elements(c.adjuntos) a
+      where not exists (select 1 from jsonb_array_elements(coalesce(r.adjuntos, '[]'::jsonb)) b where b->>'id' = a->>'id')), '[]'::jsonb),
+    actualizado = now()
+  where r.id = c.reclamo_id;
+  get diagnostics n = row_count;
+  return json_build_object('ok', n > 0);
+end $$;
+revoke all on function public.contacto_sync_calidad(text) from public, anon;
+grant execute on function public.contacto_sync_calidad(text) to authenticated;
 
 -- Cuando Calidad CIERRA (o anula) un reclamo que vino de Atención al cliente,
 -- el contacto se resuelve solo con lo que dictaminó Calidad.

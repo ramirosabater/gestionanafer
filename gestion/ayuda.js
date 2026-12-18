@@ -214,6 +214,7 @@
         { t: "En los reclamos, el motivo tiene dos grupos: <b>del servicio</b> (no pasó el repartidor, demora, facturación…) y <b>del producto</b>, que son los mismos de Calidad (MG: cloro, EE: insecto, pinchado…). Si elegís uno del producto, elegí el producto y al guardar <b>pasa solo a Calidad</b> como reclamo de PT, con su número." },
         { t: "<b>Derivado a</b>: a qué sector va (se propone solo: Reparto, Servicio técnico, Calidad…). Si queda pendiente, <b>al sector le llega un mail</b> con el caso y un link para responder sin entrar a Gestión. Los emails de cada sector se cargan en <b>✉ Sectores y avisos</b>.", foco: "#ct-derivar-f" },
         { t: "Los reclamos y los servicios técnicos quedan <b>pendientes</b> (para seguirlos); los pedidos y consultas, resueltos. Lo podés cambiar con el tilde antes de guardar." },
+        { t: "Con <b>📷 Agregar fotos o archivos</b> sumás la foto del bidón, del remito o lo que mande el cliente. Se guardan en Drive (Comercial › Atención al cliente), van con el reclamo si pasa a Calidad y el sector las ve desde el link del mail. También se agregan después, abriendo el contacto." },
         { t: "Tocá <b>Guardar contacto</b> (o Enter) y queda listo para el siguiente. Si es de otro momento, tocá <b>🕑 cambiar</b> y poné la fecha y hora." },
       ] },
       { titulo: "Seguir los pendientes", pasos: [

@@ -1217,6 +1217,8 @@
   .ct-calidad select{ font:inherit; padding:5px 8px; border-radius:8px; border:1px solid var(--border); }
   .ct-anul-txt{ color:#b91c1c; margin-top:4px; }
   .ct-seg[hidden]{ display:none; }
+  .rq-foto-btn[hidden]{ display:none !important; }
+  #ct-carga .field label.rq-foto-btn, #ct-modal .field label.rq-foto-btn{ display:inline-flex; width:auto; align-items:center; gap:6px; cursor:pointer; margin:0 0 6px; text-transform:none; letter-spacing:0; font-size:13px; font-weight:700; color:var(--ink); }
   .ct-seg{ margin-top:10px; font-size:12.5px; }
   .ct-seg-tit{ font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:8px 0 4px; }
   .ct-nota{ border-left:3px solid #f59e0b; background:#fffbeb; border-radius:6px; padding:5px 8px; margin:4px 0; }
@@ -2043,6 +2045,9 @@
         </div>
         <div class="ct-grid">
           <div class="field ct-span3"><label for="ct-detalle">Detalle</label><textarea id="ct-detalle" rows="2" maxlength="2000" placeholder="Qué pidió o qué pasó, con lo necesario para seguirlo"></textarea></div>
+          <div class="field ct-span3 ct-adj"><label>Fotos o archivos <span class="fm-hint">se guardan en Drive; si pasa a Calidad, van con el reclamo</span></label>
+            <div class="rq-fotos" id="ct-adj-lista"></div>
+            <label class="btn rq-foto-btn" id="ct-adj-btn">📷 Agregar fotos o archivos<input type="file" id="ct-adj-input" accept="image/*,application/pdf" multiple hidden></label></div>
           <div class="field" id="ct-derivar-f"><label for="ct-derivar">Derivado a <span class="fm-hint">le llega un mail</span></label><select id="ct-derivar"></select></div>
         </div>
         <div class="ct-pie">
@@ -3622,6 +3627,8 @@
         <div class="field"><label for="ctm-tel">Teléfono</label><input type="text" inputmode="tel" id="ctm-tel" maxlength="40"></div>
         <div class="field ct-span3"><label for="ctm-dir">Dirección</label><input type="text" id="ctm-dir" maxlength="120"></div>
         <div class="field ct-span3"><label for="ctm-detalle">Detalle</label><textarea id="ctm-detalle" rows="3" maxlength="2000"></textarea></div>
+        <div class="field ct-span3"><label>Fotos o archivos</label><div class="rq-fotos" id="ctm-adj-lista"></div>
+          <label class="btn rq-foto-btn" id="ctm-adj-btn">📷 Agregar<input type="file" id="ctm-adj-input" accept="image/*,application/pdf" multiple hidden></label></div>
         <div class="field"><label for="ctm-estado">Estado</label><select id="ctm-estado"><option value="pendiente">Pendiente</option><option value="en_curso">En curso</option><option value="resuelto">Resuelto</option></select></div>
         <div class="field ct-span2"><label for="ctm-derivar">Derivado a</label><select id="ctm-derivar"></select></div>
         <div class="field ct-span3"><label for="ctm-resol">Cómo se resolvió <span class="fm-hint">qué se hizo y cuándo</span></label><textarea id="ctm-resol" rows="2" maxlength="2000"></textarea></div>

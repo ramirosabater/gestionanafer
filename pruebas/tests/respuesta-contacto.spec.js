@@ -14,6 +14,7 @@ async function abrir(page, inicial, token = TK) {
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
     const u = new URL(r.request().url());
     if (u.pathname === "/rest/v1/rpc/contacto_publico") return r.fulfill({ contentType: "application/json", body: JSON.stringify(estado.c) });
+    if (u.pathname === "/functions/v1/adjuntos-drive") { estado.drive = JSON.parse(r.request().postData()); return r.fulfill({ contentType: "image/png", body: "x" }); }
     if (u.pathname === "/rest/v1/rpc/contacto_responder") {
       const a = JSON.parse(r.request().postData()); estado.llamadas.push(a);
       estado.c = { ...estado.c, estado: a.p_estado, notas: [...estado.c.notas, { en: new Date().toISOString(), por: a.p_nombre, texto: a.p_texto, estado: a.p_estado }] };
@@ -58,4 +59,13 @@ test("link inválido o incompleto", async ({ page }) => {
   await expect(page.locator("#error")).toContainText("ya no es válido");
   await page.goto("/respuesta-contacto.html?t=abc");
   await expect(page.locator("#error")).toContainText("incompleto");
+});
+
+test("ve las fotos del contacto con el código del link", async ({ page }) => {
+  const { estado } = await abrir(page, caso({ adjuntos: [{ id: "DRVfoto123", name: "bidon.jpg", contentType: "image/jpeg" }] }));
+  await expect(page.locator("#adjs")).toContainText("📷 bidon.jpg");
+  const popup = page.waitForEvent("popup");
+  await page.click("#adjs button");
+  await (await popup).close();
+  expect(estado.drive).toEqual({ accion: "contacto", t: TK, id: "DRVfoto123" });
 });

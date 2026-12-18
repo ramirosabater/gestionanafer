@@ -68,6 +68,7 @@ export function armarMail(tipoAviso: 'derivado' | 'recordatorio', c: Fila, ahora
     ['Cuándo', fechaHora(c.fecha) + ' · ' + (CANALES[c.canal] || c.canal)], ['Derivado a', c.derivado_a],
   ] as [string, string][]).filter((x) => x[1]);
   const notas = Array.isArray(c.notas) ? c.notas : [];
+  const nAdj = Array.isArray(c.adjuntos) ? c.adjuntos.length : 0;
   const html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
     '<body style="margin:0;padding:0;background:#eef1f4;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;">' +
     '<table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr><td align="center" style="padding:16px 8px;">' +
@@ -80,6 +81,7 @@ export function armarMail(tipoAviso: 'derivado' | 'recordatorio', c: Fila, ahora
     '<table cellpadding="0" cellspacing="0" role="presentation" style="margin-top:6px;font-size:13.5px;color:#1f2d38;">' +
     filas.map((f) => '<tr><td style="padding:2px 12px 2px 0;color:#5c6b78;white-space:nowrap;vertical-align:top;">' + esc(f[0]) + '</td><td style="padding:2px 0;"><b>' + esc(f[1]) + '</b></td></tr>').join('') + '</table>' +
     (c.detalle ? '<div style="font-size:13.5px;color:#1f2d38;margin-top:8px;white-space:pre-wrap;line-height:1.45;background:#f6f8fa;border-radius:8px;padding:8px 10px;">' + esc(String(c.detalle).slice(0, 1500)) + '</div>' : '') +
+    (nAdj ? '<div style="font-size:13px;color:#1f2d38;margin-top:8px;">📎 Tiene <b>' + nAdj + ' foto' + (nAdj === 1 ? '' : 's') + ' o archivo' + (nAdj === 1 ? '' : 's') + '</b>: los ves con el botón de abajo.</div>' : '') +
     (notas.length ? '<div style="font-size:12.5px;color:#5c6b78;margin-top:8px;">' + notas.slice(-3).map((n: Fila) => '• ' + esc(fechaHora(n.en)) + ' ' + esc(n.por) + ': ' + esc(n.texto)).join('<br>') + '</div>' : '') +
     '</div></td></tr>' +
     '<tr><td style="padding:12px 20px 4px;"><a href="' + link + '" style="display:inline-block;background:' + color + ';color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:8px;">Responder: en curso o resuelto</a>' +
@@ -88,7 +90,7 @@ export function armarMail(tipoAviso: 'derivado' | 'recordatorio', c: Fila, ahora
     '<tr><td style="padding:14px 20px 20px;font-size:11.5px;color:#94a1ab;">Este mail lo manda solo el sistema de Gestión Anafer. No respondas este mail: usá el botón.</td></tr>' +
     '</table></td></tr></table></body></html>';
   const texto = titulo + '\n\n' + tipo + ' #' + c.numero + '\n' + filas.map((f) => f[0] + ': ' + f[1]).join('\n') + (c.detalle ? '\n\n' + c.detalle : '') +
-    '\n\nResponder (en curso o resuelto): ' + link + '\n';
+    (nAdj ? '\n\nTiene ' + nAdj + ' foto(s) o archivo(s): los ves en el link.' : '') + '\n\nResponder (en curso o resuelto): ' + link + '\n';
   return { asunto, html, texto };
 }
 
@@ -134,7 +136,7 @@ async function enviar(para: string[], cc: string[], m: { asunto: string; html: s
 }
 
 // ---------------- Servidor ----------------
-const COLS = 'id,numero,fecha,canal,tipo,motivo,cliente,telefono,direccion,detalle,derivado_a,estado,notas,resp_token,reclamo_id,creado_por,anulado_en';
+const COLS = 'id,numero,fecha,canal,tipo,motivo,cliente,telefono,direccion,detalle,derivado_a,estado,notas,resp_token,reclamo_id,adjuntos,creado_por,anulado_en';
 
 async function atender(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

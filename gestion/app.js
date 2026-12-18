@@ -8761,7 +8761,7 @@
     // Google Drive (adjuntos): carpetas = ["Calidad", "Reclamos 2026", …] dentro de la carpeta raíz
     // Adjuntos en la unidad compartida: carpetas = ["Calidad", "Reclamos 2026", …] (la primera es el módulo)
     driveListo: driveReady,
-    driveSubir: function(file, carpetas){ var mod = /^calidad$/i.test((carpetas||[])[0]||'') ? 'calidad' : 'administracion'; return uploadAdjunto(file, null, (carpetas||[]).slice(1), mod); },
+    driveSubir: function(file, carpetas){ var c0 = (carpetas||[])[0]||''; var mod = /^calidad$/i.test(c0) ? 'calidad' : /^comercial$/i.test(c0) ? 'comercial' : 'administracion'; return uploadAdjunto(file, null, (carpetas||[]).slice(1), mod); },
     driveBorrar: function(id, modulo, esUnidad){ deleteAdjunto(id, modulo, esUnidad); }, driveAbrir: abrirAdjunto, fmtBytes: fmtBytes
   };
 

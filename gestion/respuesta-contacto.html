@@ -41,6 +41,8 @@
   .msg{ margin-top:12px; font-size:14px; font-weight:600; } .msg.mal{ color:#b91c1c; } .msg.ok{ color:#15803d; }
   .estado{ border-radius:12px; padding:12px 14px; font-size:14.5px; margin:10px 0; }
   .estado.ok{ background:#dcfce7; color:#166534; } .estado.mal{ background:#fee2e2; color:#991b1b; }
+  .adjs{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+  .adjs button{ font:inherit; font-size:13.5px; border:1px solid #cfd6dd; background:#fff; border-radius:10px; padding:8px 12px; cursor:pointer; color:var(--navy); font-weight:600; }
   [hidden]{ display:none !important; }
 </style>
 <script src="config.js"></script>
@@ -57,6 +59,7 @@
         <span class="tipo" id="tipo"></span>
         <table id="datos"></table>
         <div class="detalle" id="detalle" hidden></div>
+        <div class="adjs" id="adjs" hidden></div>
         <div class="notas" id="notas" hidden></div>
         <div id="cerrado" class="estado ok" hidden></div>
         <form id="form">
@@ -91,6 +94,15 @@
     return fetch(URL_SB + '/rest/v1/rpc/' + nombre, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j && j.message) || ('error ' + r.status)); return j; }); });
   }
+  // Fotos del contacto: las trae el servidor (función adjuntos-drive) con el código del link
+  function abrirAdj(a) {
+    var w = window.open('', '_blank');
+    if (w) try { w.document.body.innerHTML = '<p style="font-family:sans-serif;color:#555">Abriendo…</p>'; } catch (e) { /* */ }
+    fetch(URL_SB + '/functions/v1/adjuntos-drive', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'contacto', t: token, id: a.id }) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then(function (b) { var u = URL.createObjectURL(b); if (w) w.location.href = u; else location.href = u; })
+      .catch(function () { if (w) w.close(); $('msg').className = 'msg mal'; $('msg').textContent = 'No se pudo abrir el archivo. Probá de nuevo en un rato.'; });
+  }
   function error(t) { $('cargando').hidden = true; $('caso').hidden = true; $('error').hidden = false; $('error').textContent = t; }
   function mostrar(c) {
     $('cargando').hidden = true; $('caso').hidden = false;
@@ -102,6 +114,10 @@
       return '<tr><td>' + esc(x[0]) + '</td><td>' + v + '</td></tr>';
     }).join('');
     $('detalle').hidden = !c.detalle; $('detalle').textContent = c.detalle || '';
+    var adj = Array.isArray(c.adjuntos) ? c.adjuntos : [];
+    $('adjs').hidden = !adj.length;
+    $('adjs').innerHTML = adj.map(function (a, i) { return '<button type="button" data-i="' + i + '">' + (/^image\//.test(a.contentType || '') ? '📷 ' : '📎 ') + esc(a.name || 'archivo') + '</button>'; }).join('');
+    Array.prototype.forEach.call($('adjs').querySelectorAll('button'), function (b) { b.addEventListener('click', function () { abrirAdj(adj[Number(b.dataset.i)]); }); });
     var n = Array.isArray(c.notas) ? c.notas : [];
     $('notas').hidden = !n.length;
     $('notas').innerHTML = n.map(function (x) { return '<div>' + esc(fh(x.en)) + ' · <b>' + esc(x.por) + '</b>' + (x.estado === 'resuelto' ? ' ✅' : ' ⏳') + ': ' + esc(x.texto) + '</div>'; }).join('');

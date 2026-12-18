@@ -83,7 +83,9 @@ returns json language sql stable security definer set search_path = public as $$
     'ok', true, 'numero', c.numero, 'fecha', c.fecha, 'canal', c.canal, 'tipo', c.tipo, 'motivo', c.motivo,
     'cliente', c.cliente, 'telefono', c.telefono, 'direccion', c.direccion, 'detalle', c.detalle,
     'derivado_a', c.derivado_a, 'estado', c.estado, 'resolucion', c.resolucion, 'resuelto_en', c.resuelto_en,
-    'notas', c.notas) end
+    'notas', c.notas,
+    'adjuntos', (select coalesce(jsonb_agg(jsonb_build_object('id', a->>'id', 'name', a->>'name', 'contentType', a->>'contentType')), '[]'::jsonb)
+                 from jsonb_array_elements(coalesce(c.adjuntos, '[]'::jsonb)) a)) end
   from (select 1) x
   left join comercial_contactos c on length(coalesce(p_token, '')) >= 40 and c.resp_token = p_token and c.anulado_en is null
 $$;

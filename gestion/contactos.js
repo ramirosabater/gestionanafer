@@ -44,9 +44,9 @@
   var PROD_DEF = ['Bx5Azul', 'B8A', 'B12A', 'B20A', 'Bx5Verde', 'B8V', 'B12V', 'B20V', 'Soda Descartable', 'S1500', 'S650', 'Otro'];
   var RECL_DEF = ['MG: plastico', 'MG: cloro', 'MG: otro', 'EE: insecto', 'EE: precinto/tapa', 'EE: otro', 'Pierde por tapa', 'Pinchado'];
   var DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-  var COLS = ['id', 'fecha', 'canal', 'tipo', 'motivo', 'cliente', 'cliente_codigo', 'telefono', 'direccion', 'unidad', 'detalle', 'derivado_a', 'estado', 'resolucion', 'anulado_en', 'anulado_por', 'motivo_anulacion'];
+  var COLS = ['id', 'fecha', 'canal', 'tipo', 'motivo', 'cliente', 'cliente_codigo', 'telefono', 'direccion', 'unidad', 'detalle', 'derivado_a', 'estado', 'resolucion', 'adjuntos', 'anulado_en', 'anulado_por', 'motivo_anulacion'];
 
-  var S = { sectores: [], filas: [], cargado: false, cargando: null, ultima: 0, sinTabla: false, error: '', modo: 'registro', edit: null, canal: 'llamada', tipo: '', listas: null, recl: {}, ver: 50 };
+  var S = { nuevos: [], modalAdj: [], modalBorrar: [], sectores: [], filas: [], cargado: false, cargando: null, ultima: 0, sinTabla: false, error: '', modo: 'registro', edit: null, canal: 'llamada', tipo: '', listas: null, recl: {}, ver: 50 };
   var F = { desde: '', hasta: '', tipo: '', canal: '', estado: '', buscar: '', periodo: 'mes' };
   var esc = G.esc;
   function $(id) { return document.getElementById(id); }
@@ -157,6 +157,59 @@
     });
   }
 
+  // ---------------- Fotos y archivos (Drive: Comercial › Atención al cliente AAAA › Contacto Nº N) ----------------
+  // Las fotos del celular se achican (máx. 1920 px, JPEG) para que suban rápido.
+  function achicar(file) {
+    if (!/^image\/(jpe?g|png|webp|heic|heif)/i.test(file.type) || file.size < 1200000 || !window.createImageBitmap) return Promise.resolve(file);
+    return createImageBitmap(file).then(function (bmp) {
+      var k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+      var cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      return new Promise(function (ok) { cv.toBlob(function (b) { ok(b && b.size < file.size ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', 0.85); });
+    }).catch(function () { return file; });
+  }
+  function elegirArchivos(input, lista, pintar) {
+    var files = Array.prototype.slice.call(input.files || []); input.value = '';
+    if (!files.length) return;
+    if (!G.driveListo || !G.driveListo()) { toast('Sin conexión con la base: no se pueden adjuntar archivos.', 6000); return; }
+    Promise.all(files.map(achicar)).then(function (fs) {
+      fs.forEach(function (f) { lista.push({ pending: true, file: f, name: f.name, contentType: f.type || '', sizeBytes: f.size || 0, preview: /^image\//.test(f.type) ? URL.createObjectURL(f) : '' }); });
+      pintar();
+    });
+  }
+  function adjHTML(lista, editable) {
+    if (!lista.length) return '<span class="fm-hint">Sin archivos.</span>';
+    return lista.map(function (f, i) {
+      var img = /^image\//.test(f.contentType || '');
+      var cont = f.pending ? (f.preview ? '<img src="' + f.preview + '" alt="">' : '📎') + '<span>' + esc(f.name) + ' <span class="fm-hint">(se sube al guardar)</span></span>'
+        : (img ? '📷 ' : '📎 ') + '<a href="#" data-abrir="' + i + '">' + esc(f.name || 'archivo') + '</a>';
+      return '<div class="rq-foto">' + cont + (editable ? '<button type="button" data-quitar="' + i + '" title="Quitar">✕</button>' : '') + '</div>';
+    }).join('');
+  }
+  function pintarAdj(boxId, lista, editable, borrados) {
+    var box = $(boxId); if (!box) return;
+    box.innerHTML = adjHTML(lista, editable);
+    box.querySelectorAll('a[data-abrir]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); if (G.driveAbrir) G.driveAbrir(lista[Number(a.dataset.abrir)], 'comercial'); }); });
+    box.querySelectorAll('button[data-quitar]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var f = lista.splice(Number(b.dataset.quitar), 1)[0];
+        if (f && f.preview) URL.revokeObjectURL(f.preview);
+        if (f && !f.pending && f.id && borrados) borrados.push(f);
+        pintarAdj(boxId, lista, editable, borrados);
+      });
+    });
+  }
+  function subirAdjuntos(c, lista) {
+    var anio = new Date(c.fecha).getFullYear(), carpetas = ['Comercial', 'Atención al cliente ' + anio, 'Contacto Nº ' + (c.numero || c.id)];
+    return Promise.all(lista.map(function (f) {
+      if (!f.pending) return f;
+      return G.driveSubir(f.file, carpetas).then(function (up) {
+        if (f.preview) URL.revokeObjectURL(f.preview);
+        return { id: up.id, name: up.name, contentType: up.contentType, sizeBytes: up.sizeBytes, unidad: true, modulo: 'comercial', subido_por: G.usuario(), subido_en: new Date().toISOString() };
+      });
+    }));
+  }
+
   // ---------------- Aviso por mail al sector (función avisos-contactos) ----------------
   // Devuelve un texto para mostrar: a quién se avisó o por qué no.
   function avisar(c, reenvio) {
@@ -252,6 +305,7 @@
     }, 250);
   }
   function limpiarCarga() {
+    S.nuevos.forEach(function (f) { if (f.preview) URL.revokeObjectURL(f.preview); }); S.nuevos = []; pintarAdj('ct-adj-lista', S.nuevos, true);
     ['ct-cliente', 'ct-tel', 'ct-dir', 'ct-detalle', 'ct-derivar', 'ct-motivo-otro', 'ct-lote'].forEach(function (id) { $(id).value = ''; });
     $('ct-cant').value = '1'; $('ct-unidad').value = ''; $('ct-motivo').value = ''; $('ct-prod').value = ''; derivarAuto = '';
     $('ct-fecha').value = ''; $('ct-fecha-f').hidden = true; $('ct-hist').hidden = true; $('ct-msg').textContent = '';
@@ -278,6 +332,12 @@
     guardar(c).then(function (fila) {
       if (!fila) { msg.textContent = ''; return; }
       var txt = '✓ Contacto #' + (fila.numero || '') + ' guardado (' + t.l.toLowerCase() + (fila.estado !== 'resuelto' ? ', queda pendiente' : '') + ').';
+      var nAdj = S.nuevos.length;
+      var antes = !nAdj ? Promise.resolve() : (msg.textContent = 'Subiendo ' + nAdj + ' archivo' + (nAdj === 1 ? '' : 's') + ' a Drive…',
+        subirAdjuntos(fila, S.nuevos).then(function (subidos) { return guardar(Object.assign({}, fila, { adjuntos: subidos })); })
+          .then(function (f2) { if (f2) { fila = f2; txt += ' 📎 ' + nAdj + ' archivo' + (nAdj === 1 ? '' : 's') + ' en Drive.'; } })
+          .catch(function (e) { txt += ' ⚠ No se pudieron subir los archivos (' + (e.message || e) + '): abrí el contacto y agregalos de nuevo.'; }));
+      return antes.then(function () {
       var sigue = esProd ? aCalidad(fila, { producto: $('ct-prod').value, reclamo: motivo === PROD_OTRO || motivo === MOTIVO_PRODUCTO ? '' : motivo, lote: $('ct-lote').value, cantidad: $('ct-cant').value })
         .then(function (j) { txt += ' Pasó a Calidad como reclamo Nº ' + j.numero + ': queda en curso y se cierra solo cuando Calidad lo cierre.'; })
         .catch(function (e) { txt += ' ⚠ No pasó a Calidad (' + (e.message || e) + '): abrilo y tocá "Pasar a Calidad".'; })
@@ -289,6 +349,7 @@
       }).then(function () {
         limpiarCarga(); msg.className = 'ct-msg ok'; msg.textContent = txt; render();
         setTimeout(function () { if (msg.textContent === txt) msg.textContent = ''; }, 12000);
+      });
       });
     }).then(function () { btn.disabled = false; }, function () { btn.disabled = false; });
   }
@@ -355,7 +416,7 @@
       '<td title="' + esc(cn.l) + '">' + cn.i + ' <span class="ct-canal">' + esc(cn.l) + '</span></td>' +
       '<td><span class="ct-tipo" style="--c:' + t.color + '">' + esc(t.l) + '</span>' + (c.motivo ? '<small class="ct-sub">' + esc(c.motivo) + '</small>' : '') +
         (c.reclamo_id ? '<small class="ct-sub ct-cal" title="Reclamo de producto en Calidad">🔬 Calidad' + (r ? ' Nº ' + r.numero + ' · ' + esc(r.estado) : '') + '</small>' : '') + '</td>' +
-      '<td><b>' + esc(c.cliente || '—') + '</b>' + (c.telefono || c.direccion ? '<small class="ct-sub">' + esc([c.telefono, c.direccion].filter(Boolean).join(' · ')) + '</small>' : '') + '</td>' +
+      '<td><b>' + esc(c.cliente || '—') + '</b>' + ((c.adjuntos || []).length ? ' <span title="' + c.adjuntos.length + ' archivo(s)">📎' + c.adjuntos.length + '</span>' : '') + (c.telefono || c.direccion ? '<small class="ct-sub">' + esc([c.telefono, c.direccion].filter(Boolean).join(' · ')) + '</small>' : '') + '</td>' +
       '<td class="ct-det">' + esc(c.detalle) + (c.resolucion ? '<small class="ct-sub ct-resol">✔ ' + esc(c.resolucion) + '</small>' : '') + '</td>' +
       '<td>' + esc(c.derivado_a || '') + ultimaNota(c) + '</td>' +
       '<td>' + badgeEstado(c) + '</td>' +
@@ -480,6 +541,9 @@
       });
     } else cal.hidden = true;
     $('ctm-save').style.display = ed ? '' : 'none'; $('ctm-anular').style.display = ed ? '' : 'none';
+    S.modalAdj = (Array.isArray(c.adjuntos) ? c.adjuntos : []).slice(); S.modalBorrar = [];
+    pintarAdj('ctm-adj-lista', S.modalAdj, ed, S.modalBorrar);
+    $('ctm-adj-btn').hidden = !ed;
     seguimiento(c, ed);
     $('ct-overlay').classList.add('show');
   }
@@ -505,7 +569,7 @@
     if (sb()) Promise.resolve(sb().from('comercial_contactos_avisos').select('*').eq('contacto_id', c.id).order('creado', { ascending: false }).limit(5))
       .then(function (r) { if (r && !r.error) pintar(r.data || []); }).catch(function () { /* sin avisos */ });
   }
-  function cerrar() { $('ct-overlay').classList.remove('show'); S.edit = null; }
+  function cerrar() { S.modalAdj.forEach(function (f) { if (f.preview) URL.revokeObjectURL(f.preview); }); $('ct-overlay').classList.remove('show'); S.edit = null; }
   function guardarModal() {
     var c = S.edit; if (!c) return;
     var est = $('ctm-estado').value, resol = String($('ctm-resol').value || '').trim();
@@ -515,10 +579,19 @@
       detalle: String($('ctm-detalle').value || '').trim(), derivado_a: String($('ctm-derivar').value || '').trim(), resolucion: resol, estado: est,
     });
     $('ctm-save').disabled = true;
+    var hayNuevos = S.modalAdj.some(function (f) { return f.pending; }), borrar = S.modalBorrar.slice();
+    var subir = hayNuevos ? subirAdjuntos(c, S.modalAdj) : Promise.resolve(S.modalAdj.slice());
     var cambioSector = o.derivado_a && o.derivado_a !== (c.derivado_a || '') && est !== 'resuelto' && !c.reclamo_id;
-    guardar(o).then(function (f) {
+    subir.catch(function (e) { toast('No se pudieron subir los archivos: ' + (e.message || e), 7000); return null; }).then(function (adj) {
+      if (!adj) { $('ctm-save').disabled = false; return null; }
+      o.adjuntos = adj;
+      return guardar(o);
+    }).then(function (f) {
       $('ctm-save').disabled = false;
       if (!f) return;
+      if (G.driveBorrar) borrar.forEach(function (x) { G.driveBorrar(x.id, 'comercial', true); });
+      // fotos nuevas de un reclamo que ya está en Calidad: van también al reclamo
+      if (hayNuevos && f.reclamo_id) Promise.resolve(sb().rpc('contacto_sync_calidad', { p_id: f.id })).catch(function () { /* queda en el contacto */ });
       cerrar(); render();
       if (cambioSector) avisar(f).then(function (t) { toast('✓ Contacto #' + (f.numero || '') + ' actualizado. ' + t, 9000); });
       else toast('✓ Contacto #' + (f.numero || '') + ' actualizado.');
@@ -587,6 +660,9 @@
     var v = $('view-contactos'); if (!v) return;
     $('ct-f-tipo').innerHTML = '<option value="">Todos</option>' + TIPOS.map(function (t) { return '<option value="' + t.id + '">' + esc(t.l) + '</option>'; }).join('');
     $('ct-f-canal').innerHTML = '<option value="">Todos</option>' + CANALES.map(function (c) { return '<option value="' + c.id + '">' + esc(c.l) + '</option>'; }).join('');
+    $('ct-adj-input').addEventListener('change', function () { elegirArchivos(this, S.nuevos, function () { pintarAdj('ct-adj-lista', S.nuevos, true); }); });
+    $('ctm-adj-input').addEventListener('change', function () { elegirArchivos(this, S.modalAdj, function () { pintarAdj('ctm-adj-lista', S.modalAdj, true, S.modalBorrar); }); });
+    pintarAdj('ct-adj-lista', S.nuevos, true);
     llenarSectores();
     $('ct-derivar').addEventListener('change', function () { derivarAuto = ''; });
     $('ct-sectores-btn').addEventListener('click', abrirSectores);
