@@ -82,7 +82,8 @@ grant all on public.comercial_contactos to service_role;
 -- del año y origen "Atención al cliente". Lo puede pedir quien carga
 -- contactos aunque no tenga permiso en Calidad. Devuelve el número.
 -- ---------------------------------------------------------------------
-create or replace function public.contacto_a_calidad(p_id text, p_producto text, p_reclamo text, p_lote text default '', p_cantidad numeric default 1)
+drop function if exists public.contacto_a_calidad(text, text, text, text, numeric);
+create or replace function public.contacto_a_calidad(p_id text, p_producto text, p_reclamo text, p_lote text default '', p_cantidad numeric default 1, p_desvio text default 'Otros')
 returns json language plpgsql security definer set search_path = public as $$
 declare c comercial_contactos; hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date; v_anio int; nro int; nuevo text; prod text := trim(coalesce(p_producto, ''));
 begin
@@ -102,14 +103,14 @@ begin
     comentarios, origen, estado, creado_por, actualizado)
   values (nuevo, nro, v_anio, (c.fecha at time zone 'America/Argentina/Buenos_Aires')::date,
     to_char(c.fecha at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI'), prod, left(trim(coalesce(p_lote, '')), 30),
-    greatest(1, coalesce(p_cantidad, 1)), 'Otros', coalesce(p_reclamo, ''), left(c.cliente, 80),
+    greatest(1, coalesce(p_cantidad, 1)), coalesce(nullif(trim(p_desvio), ''), 'Otros'), coalesce(p_reclamo, ''), left(c.cliente, 80),
     trim(concat_ws(' · ', nullif(c.detalle, ''), nullif('Tel. ' || nullif(c.telefono, ''), 'Tel. '), nullif(c.direccion, ''), 'Contacto #' || c.numero || ' (' || c.canal || ')')),
     'Atención al cliente', 'Abierto', coalesce(auth.jwt() ->> 'email', '') || ' (atención al cliente)', now());
   update comercial_contactos set reclamo_id = nuevo, derivado_a = case when derivado_a = '' then 'Calidad' else derivado_a end where id = p_id;
   return json_build_object('ok', true, 'numero', nro, 'anio', v_anio);
 end $$;
-revoke all on function public.contacto_a_calidad(text, text, text, text, numeric) from public, anon;
-grant execute on function public.contacto_a_calidad(text, text, text, text, numeric) to authenticated;
+revoke all on function public.contacto_a_calidad(text, text, text, text, numeric, text) from public, anon;
+grant execute on function public.contacto_a_calidad(text, text, text, text, numeric, text) to authenticated;
 
 -- Estado del reclamo en Calidad para los contactos (quien carga contactos
 -- puede no ver Calidad): número y estado.

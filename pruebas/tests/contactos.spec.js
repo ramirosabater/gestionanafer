@@ -17,18 +17,28 @@ function datos(extra = {}) {
     usuarios: [...baseDePrueba().usuarios, { email: "oficina@anafer.test", activo: true, perfil: "oficina" }, { email: "gerencia@anafer.test", activo: true, perfil: "gerencia" }],
     comercial_contactos: [
       { id: "c1", numero: 1, fecha: haceDias(9), canal: "llamada", tipo: "servicio", motivo: "No enfría", cliente: "GARCIA MARTA", telefono: "2974111222", direccion: "Rivadavia 100", unidad: "Familia", detalle: "El dispenser no enfría", derivado_a: "Servicio técnico", estado: "pendiente", creado_por: "oficina@anafer.test" },
-      { id: "c2", numero: 2, fecha: haceDias(3), canal: "whatsapp", tipo: "reclamo", motivo: "No pasó el repartidor", cliente: "GARCIA MARTA", telefono: "2974111222", detalle: "No le dejaron los bidones", derivado_a: "Reparto", estado: "en_curso", creado_por: "oficina@anafer.test" },
+      { id: "c2", numero: 2, fecha: haceDias(3), canal: "whatsapp", tipo: "reclamo", motivo: "No pasó el repartidor", cliente: "GARCIA MARTA", telefono: "2974111222", detalle: "No le dejaron los bidones", derivado_a: "Reparto", estado: "en_curso", creado_por: "oficina@anafer.test",
+        notas: [{ en: haceDias(2), por: "Juan", sector: "Reparto", texto: "Mañana pasa el camión", estado: "en_curso" }] },
       { id: "c3", numero: 3, fecha: haceDias(1, 9), canal: "whatsapp", tipo: "pedido", motivo: "", cliente: "LOPEZ SRL", estado: "resuelto", resuelto_en: haceDias(1, 9), creado_por: "oficina@anafer.test" },
       { id: "c4", numero: 4, fecha: haceDias(2, 16), canal: "llamada", tipo: "baja", motivo: "Precio", cliente: "RUIZ ANA", estado: "resuelto", creado_por: "oficina@anafer.test" },
       { id: "c5", numero: 5, fecha: haceDias(2, 11), canal: "llamada", tipo: "reclamo", motivo: "Demora en la entrega", cliente: "LOPEZ SRL", estado: "resuelto", resuelto_en: haceDias(1, 11), resolucion: "Se entregó al otro día", creado_por: "oficina@anafer.test" },
       { id: "c6", numero: 6, fecha: haceDias(2, 12), canal: "email", tipo: "consulta", motivo: "Precios", cliente: "X", estado: "resuelto", anulado_en: haceDias(1), anulado_por: "admin", motivo_anulacion: "repetido" },
     ],
     __rpc: { contactos_reclamos_calidad: [] },
+    comercial_sectores: [
+      { nombre: "Reparto", emails: ["reparto@empresa.test"], orden: 1, activo: true },
+      { nombre: "Servicio técnico", emails: [], orden: 2, activo: true },
+      { nombre: "Calidad", emails: ["calidad@empresa.test"], orden: 3, activo: true },
+      { nombre: "Cobranzas", emails: [], orden: 4, activo: true },
+    ],
+    comercial_contactos_avisos: [{ id: 1, creado: haceDias(2), contacto_id: "c2", sector: "Reparto", tipo: "derivado", para: ["reparto@empresa.test"], ok: true }],
     ...extra,
   });
 }
 async function entrar(page, email, extra) {
   await page.addInitScript(() => {
+    window.__FN = { "avisos-contactos": (b, DB) => { const c = DB.comercial_contactos.find((x) => x.id === b.contacto_id); const s = DB.comercial_sectores.find((x) => x.nombre === c.derivado_a);
+      return { data: s && s.emails.length ? { ok: true, para: s.emails, sector: s.nombre } : { ok: false, sin_email: true, sector: c.derivado_a }, error: null }; } };
     window.__RPCFN = {
       calidad_lista: (a) => (a.p_id === "productos" ? ["B20A", "B12A"] : ["MG: cloro", "EE: insecto"]),
       contactos_buscar_cliente: (a) => (/pere/i.test(a.p_texto) ? [{ cliente: "PEREZ JUAN CARLOS", unidad: "Empresas" }] : []),
@@ -74,7 +84,12 @@ test("carga rápida: pedido y reclamo de producto que pasa a Calidad; historial 
   await expect(page.locator("#ct-pend")).toBeChecked();
   await page.click("#ct-guardar");
   await expect(page.locator("#ct-msg")).toContainText("Elegí el motivo");
-  await page.selectOption("#ct-motivo", "Producto (calidad del agua o envase)");
+  // los motivos del producto son los de Calidad
+  await expect(page.locator('#ct-motivo optgroup[label^="Del producto"] option')).toHaveText(["MG: cloro", "EE: insecto", "Otro problema del producto"]);
+  await page.selectOption("#ct-motivo", "No pasó el repartidor");
+  await expect(page.locator("#ct-derivar")).toHaveValue("Reparto");
+  await expect(page.locator("#ct-producto-box")).toBeHidden();
+  await page.selectOption("#ct-motivo", "MG: cloro");
   await expect(page.locator("#ct-producto-box")).toBeVisible();
   await expect(page.locator("#ct-derivar")).toHaveValue("Calidad");
   await page.fill("#ct-cliente", "garcia marta");
@@ -85,15 +100,26 @@ test("carga rápida: pedido y reclamo de producto que pasa a Calidad; historial 
   await page.click("#ct-guardar");
   await expect(page.locator("#ct-msg")).toContainText("elegí el producto");
   await page.selectOption("#ct-prod", "B20A");
-  await page.selectOption("#ct-recl", "MG: cloro");
   await page.fill("#ct-lote", "L345");
   await page.click("#ct-guardar");
   await expect(page.locator("#ct-msg")).toContainText("Pasó a Calidad como reclamo Nº 43");
+  await expect(page.locator("#ct-msg")).toContainText("Se avisó por mail a Calidad (calidad@empresa.test)");
   w = (await escrituras(page, "comercial_contactos")).map((x) => x[2]);
   const rec = w.pop();
-  expect(rec).toMatchObject({ tipo: "reclamo", motivo: "Producto (calidad del agua o envase)", estado: "pendiente", derivado_a: "Calidad", canal: "llamada" });
+  expect(rec).toMatchObject({ tipo: "reclamo", motivo: "MG: cloro", estado: "pendiente", derivado_a: "Calidad", canal: "llamada" });
   const rpc = (await escrituras(page, "__rpc")).filter((x) => x[1] === "contacto_a_calidad").map((x) => x[2]);
-  expect(rpc).toEqual([{ p_id: rec.id, p_producto: "B20A", p_reclamo: "MG: cloro", p_lote: "L345", p_cantidad: 1 }]);
+  expect(rpc).toEqual([{ p_id: rec.id, p_producto: "B20A", p_reclamo: "MG: cloro", p_lote: "L345", p_cantidad: 1, p_desvio: "Mal gusto" }]);
+  const fn = (await escrituras(page, "__funciones")).filter((x) => x[1] === "avisos-contactos").map((x) => x[2]);
+  expect(fn).toEqual([{ accion: "derivado", contacto_id: rec.id }]);
+
+  // servicio técnico: se deriva solo a Servicio técnico, que no tiene email → avisa que lo cargue
+  await page.click('[data-tipo="servicio"]');
+  await expect(page.locator("#ct-derivar")).toHaveValue("Servicio técnico");
+  await expect(page.locator("#ct-derivar option:checked")).toHaveText("Servicio técnico (sin email)");
+  await page.selectOption("#ct-motivo", "No enfría");
+  await page.fill("#ct-cliente", "ROJAS LUIS");
+  await page.click("#ct-guardar");
+  await expect(page.locator("#ct-msg")).toContainText("Servicio técnico no tiene email");
   // en el registro figura con el número de Calidad
   await expect(page.locator(`#ct-body tr[data-id="${rec.id}"]`)).toContainText("Calidad Nº 43");
   expect(errores).toEqual([]);
@@ -107,7 +133,8 @@ test("pendientes: ordenados por antigüedad con días abiertos; resolver pide c�
   await expect(filas).toHaveCount(2);
   await expect(filas.nth(0)).toContainText("No enfría");
   await expect(filas.nth(0).locator(".ct-sub.rojo")).toContainText(/hace (9|10) días/);
-  await expect(filas.nth(1).locator(".ct-sub.amar")).toContainText(/hace (3|4) días/);
+  await expect(filas.nth(1).locator(".ct-sub.amar").last()).toContainText(/hace (3|4) días/);
+  await expect(filas.nth(1)).toContainText("⏳ Juan: Mañana pasa el camión");
   // resolver
   await filas.nth(0).click();
   await expect(page.locator("#ct-overlay")).toHaveClass(/show/);
@@ -124,6 +151,11 @@ test("pendientes: ordenados por antigüedad con días abiertos; resolver pide c�
   // pasar a Calidad un reclamo ya cargado: solo aparece en reclamos
   await page.locator("#ct-body tr").first().click();
   await expect(page.locator("#ctm-calidad")).toContainText("Pasar a Calidad");
+  // respuestas del sector y avisos enviados; reenviar
+  await expect(page.locator("#ctm-seg")).toContainText("Juan (Reparto)");
+  await expect(page.locator("#ctm-seg")).toContainText("Aviso a Reparto");
+  await page.click("#ctm-reenviar");
+  await expect(page.locator("#toast")).toContainText("Se reenvió el aviso a Reparto");
   // anular
   await page.click("#ctm-anular");
   await page.fill("#anul-motivo", "Cargado dos veces");
@@ -175,4 +207,27 @@ test("con permiso Ver: no hay carga ni botones de guardar", async ({ page }) => 
 test("sin la tabla en Supabase avisa qué SQL falta", async ({ page }) => {
   await entrar(page, "admin@anafer.test", { __errores: { comercial_contactos: "Could not find the table 'public.comercial_contactos' in the schema cache" } });
   await expect(page.locator("#ct-aviso")).toContainText("comercial-contactos.sql");
+});
+
+test("✉ Sectores y avisos: cargar emails de cada sector", async ({ page }) => {
+  const errores = await entrar(page, "oficina@anafer.test");
+  await page.click("#ct-sectores-btn");
+  await expect(page.locator("#cts-overlay")).toHaveClass(/show/);
+  const filas = page.locator("#cts-lista .cts-fila");
+  await expect(filas).toHaveCount(4);
+  await filas.nth(1).locator(".cts-mails").fill("mantenimiento@empresa.test; otro");
+  await page.click("#cts-save");
+  await expect(page.locator("#cts-msg")).toContainText('Revisá el email "otro"');
+  await filas.nth(1).locator(".cts-mails").fill("mantenimiento@empresa.test, Taller@empresa.test");
+  await page.click("#cts-agregar");
+  await filas.nth(4).locator(".cts-nom").fill("Depósito");
+  await filas.nth(4).locator(".cts-mails").fill("deposito@empresa.test");
+  await page.click("#cts-save");
+  await expect(page.locator("#cts-overlay")).not.toHaveClass(/show/);
+  const w = (await escrituras(page, "comercial_sectores")).map((x) => x[2]).pop();
+  expect(w.find((x) => x.nombre === "Servicio técnico").emails).toEqual(["mantenimiento@empresa.test", "taller@empresa.test"]);
+  expect(w.find((x) => x.nombre === "Depósito")).toMatchObject({ emails: ["deposito@empresa.test"], activo: true });
+  await page.click('[data-tipo="reclamo"]');
+  await expect(page.locator("#ct-derivar option")).toContainText(["Depósito"]);
+  expect(errores).toEqual([]);
 });

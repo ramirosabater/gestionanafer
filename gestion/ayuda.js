@@ -211,13 +211,15 @@
         { t: "Cada vez que un cliente llama, escribe por WhatsApp, redes o email, o viene a la oficina, lo anotamos acá, en <b>Comercial › Atención al cliente</b>. Así hay <b>seguimiento</b> y <b>estadísticas</b>. El <b>📊 Tablero comercial</b> está en la pestaña de al lado." },
         { t: "Primero tocá por dónde vino (<b>Canal</b>): queda elegido el último que usaste. Después, <b>qué es</b>: pedido, reclamo, servicio técnico, consulta, alta o baja.", foco: "#ct-carga" },
         { t: "Elegí el <b>motivo</b> y escribí el <b>cliente</b> (te sugiero los que ya están). Si ya se contactó antes, te aviso cuántas veces y si tiene algo pendiente, y completo el teléfono y la dirección." },
-        { t: "Si es un <b>reclamo de producto</b> (calidad del agua o envase), elegí el producto y qué reclama: al guardar <b>pasa solo a Calidad</b> como reclamo de PT, con su número." },
+        { t: "En los reclamos, el motivo tiene dos grupos: <b>del servicio</b> (no pasó el repartidor, demora, facturación…) y <b>del producto</b>, que son los mismos de Calidad (MG: cloro, EE: insecto, pinchado…). Si elegís uno del producto, elegí el producto y al guardar <b>pasa solo a Calidad</b> como reclamo de PT, con su número." },
+        { t: "<b>Derivado a</b>: a qué sector va (se propone solo: Reparto, Servicio técnico, Calidad…). Si queda pendiente, <b>al sector le llega un mail</b> con el caso y un link para responder sin entrar a Gestión. Los emails de cada sector se cargan en <b>✉ Sectores y avisos</b>.", foco: "#ct-derivar-f" },
         { t: "Los reclamos y los servicios técnicos quedan <b>pendientes</b> (para seguirlos); los pedidos y consultas, resueltos. Lo podés cambiar con el tilde antes de guardar." },
         { t: "Tocá <b>Guardar contacto</b> (o Enter) y queda listo para el siguiente. Si es de otro momento, tocá <b>🕑 cambiar</b> y poné la fecha y hora." },
       ] },
       { titulo: "Seguir los pendientes", pasos: [
         { t: "En <b>Pendientes</b> están los contactos abiertos, del más viejo al más nuevo, con cuánto hace que esperan: en amarillo desde 2 días, en rojo desde 7.", foco: "#ct-modos" },
-        { t: "Tocá uno para abrirlo: cambiale el estado (<b>En curso</b> o <b>Resuelto</b>), a quién se derivó y <b>cómo se resolvió</b>. Para resolver un reclamo o un servicio técnico hay que contar qué se hizo." },
+        { t: "Cuando el sector responde con el link del mail (⏳ en curso o ✅ resuelto, con lo que hizo), se ve en la lista y el contacto cambia de estado solo. Si en 2 días no responde, le llega un recordatorio." },
+        { t: "Tocá uno para abrirlo: ves las respuestas del sector y los mails enviados, podés <b>reenviar el aviso</b>, cambiar el estado, el sector y <b>cómo se resolvió</b>. Para resolver un reclamo o un servicio técnico hay que contar qué se hizo." },
         { t: "Si un contacto se cargó mal, abrilo y tocá <b>Anular</b> con el motivo: no se borra, pero deja de contar." },
       ] },
       { titulo: "Ver las estadísticas", pasos: [

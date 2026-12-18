@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Responder un contacto · Anafer</title>
+<link rel="icon" type="image/svg+xml" href="assets/anafer-logo.svg">
+<!-- Responder un contacto de Atención al cliente con el link del mail
+     (sin usuario de Gestión). Usa las funciones contacto_publico y
+     contacto_responder (base-de-datos/comercial-contactos-avisos.sql). -->
+<style>
+  :root{ --navy:#223c7e; --ink:#1f2d38; --ink2:#5c6b78; --line:#e3e8ed; --bg:#eef1f4; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap{ max-width:560px; margin:0 auto; padding:16px 12px 40px; }
+  .card{ background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(31,45,56,.08); overflow:hidden; }
+  .franja{ height:6px; background:linear-gradient(90deg,#223c7e 0 45%,#2ba9e0 45% 72%,#e1251b 72%); }
+  .top{ display:flex; align-items:center; gap:10px; padding:14px 18px 4px; }
+  .top img{ height:34px; }
+  .top div{ font-size:11.5px; color:#94a1ab; text-transform:uppercase; letter-spacing:.07em; font-weight:700; }
+  .cuerpo{ padding:6px 18px 18px; }
+  h1{ font-size:20px; margin:6px 0 10px; }
+  .tipo{ display:inline-block; font-size:12px; font-weight:700; border-radius:6px; padding:2px 8px; background:#e0f2fe; color:#075985; }
+  .tipo.reclamo{ background:#fee2e2; color:#991b1b; } .tipo.servicio{ background:#ede9fe; color:#5b21b6; }
+  table{ border-collapse:collapse; font-size:14px; margin:8px 0; }
+  td{ padding:3px 12px 3px 0; vertical-align:top; } td:first-child{ color:var(--ink2); white-space:nowrap; }
+  .detalle{ background:#f6f8fa; border-radius:10px; padding:10px 12px; white-space:pre-wrap; font-size:14px; line-height:1.45; margin:6px 0 12px; }
+  .notas{ font-size:13px; color:var(--ink2); border-left:3px solid var(--line); padding-left:10px; margin:6px 0 14px; }
+  .notas div{ margin:4px 0; }
+  label{ display:block; font-size:11.5px; font-weight:700; color:var(--ink2); text-transform:uppercase; letter-spacing:.06em; margin:12px 0 5px; }
+  input, textarea{ width:100%; font:inherit; font-size:15px; border:1px solid #cfd6dd; border-radius:10px; padding:10px 12px; background:#fff; color:var(--ink); }
+  textarea{ min-height:90px; resize:vertical; }
+  .opciones{ display:flex; gap:8px; flex-wrap:wrap; }
+  .opciones button{ flex:1; min-width:140px; font:inherit; font-size:14.5px; font-weight:700; border:2px solid #cfd6dd; background:#fff; color:var(--ink); border-radius:12px; padding:12px; cursor:pointer; }
+  .opciones button.on[data-estado="en_curso"]{ border-color:#d97706; background:#fef3c7; color:#92400e; }
+  .opciones button.on[data-estado="resuelto"]{ border-color:#16a34a; background:#dcfce7; color:#166534; }
+  .enviar{ width:100%; margin-top:16px; font:inherit; font-size:16px; font-weight:800; color:#fff; background:var(--navy); border:0; border-radius:12px; padding:13px; cursor:pointer; }
+  .enviar:disabled{ opacity:.6; cursor:default; }
+  .msg{ margin-top:12px; font-size:14px; font-weight:600; } .msg.mal{ color:#b91c1c; } .msg.ok{ color:#15803d; }
+  .estado{ border-radius:12px; padding:12px 14px; font-size:14.5px; margin:10px 0; }
+  .estado.ok{ background:#dcfce7; color:#166534; } .estado.mal{ background:#fee2e2; color:#991b1b; }
+  [hidden]{ display:none !important; }
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="franja"></div>
+    <div class="top"><img src="assets/anafer-logo.svg" alt="Anafer"><div>Comercial · Atención al cliente</div></div>
+    <div class="cuerpo" id="cuerpo">
+      <p id="cargando">Cargando…</p>
+      <div id="caso" hidden>
+        <h1 id="titulo"></h1>
+        <span class="tipo" id="tipo"></span>
+        <table id="datos"></table>
+        <div class="detalle" id="detalle" hidden></div>
+        <div class="notas" id="notas" hidden></div>
+        <div id="cerrado" class="estado ok" hidden></div>
+        <form id="form">
+          <label>¿Cómo está?</label>
+          <div class="opciones" id="opciones">
+            <button type="button" data-estado="en_curso">⏳ En curso</button>
+            <button type="button" data-estado="resuelto">✅ Resuelto</button>
+          </div>
+          <label for="texto" id="texto-lbl">Qué se hizo</label>
+          <textarea id="texto" maxlength="2000" placeholder="Ej.: mañana a la mañana pasa el camión / se cambió el bidón / se llamó al cliente"></textarea>
+          <label for="nombre">Tu nombre</label>
+          <input id="nombre" maxlength="60" autocomplete="name">
+          <button type="submit" class="enviar" id="enviar">Enviar respuesta</button>
+          <div class="msg" id="msg" role="status"></div>
+        </form>
+      </div>
+      <div id="error" class="estado mal" hidden></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var URL_SB = window.SUPABASE_URL, KEY = window.SUPABASE_ANON_KEY;
+  var token = new URLSearchParams(location.search).get('t') || '';
+  var TIPOS = { pedido: 'Pedido', reclamo: 'Reclamo', servicio: 'Servicio técnico', consulta: 'Consulta', alta: 'Alta', baja: 'Baja', otro: 'Contacto' };
+  var estado = '';
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fh(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+  function rpc(nombre, args) {
+    return fetch(URL_SB + '/rest/v1/rpc/' + nombre, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j && j.message) || ('error ' + r.status)); return j; }); });
+  }
+  function error(t) { $('cargando').hidden = true; $('caso').hidden = true; $('error').hidden = false; $('error').textContent = t; }
+  function mostrar(c) {
+    $('cargando').hidden = true; $('caso').hidden = false;
+    $('titulo').textContent = (TIPOS[c.tipo] || 'Contacto') + ' #' + c.numero + (c.cliente ? ' · ' + c.cliente : '');
+    $('tipo').textContent = (TIPOS[c.tipo] || 'Contacto') + (c.motivo ? ' · ' + c.motivo : ''); $('tipo').className = 'tipo ' + c.tipo;
+    var f = [['Cliente', c.cliente], ['Teléfono', c.telefono], ['Dirección', c.direccion], ['Cuándo', fh(c.fecha)], ['Derivado a', c.derivado_a]].filter(function (x) { return x[1]; });
+    $('datos').innerHTML = f.map(function (x) {
+      var v = x[0] === 'Teléfono' ? '<a href="tel:' + esc(String(x[1]).replace(/[^\d+]/g, '')) + '"><b>' + esc(x[1]) + '</b></a>' : '<b>' + esc(x[1]) + '</b>';
+      return '<tr><td>' + esc(x[0]) + '</td><td>' + v + '</td></tr>';
+    }).join('');
+    $('detalle').hidden = !c.detalle; $('detalle').textContent = c.detalle || '';
+    var n = Array.isArray(c.notas) ? c.notas : [];
+    $('notas').hidden = !n.length;
+    $('notas').innerHTML = n.map(function (x) { return '<div>' + esc(fh(x.en)) + ' · <b>' + esc(x.por) + '</b>' + (x.estado === 'resuelto' ? ' ✅' : ' ⏳') + ': ' + esc(x.texto) + '</div>'; }).join('');
+    if (c.estado === 'resuelto') {
+      $('form').hidden = true; $('cerrado').hidden = false;
+      $('cerrado').textContent = '✅ Este caso ya está resuelto' + (c.resuelto_en ? ' (' + fh(c.resuelto_en) + ')' : '') + '. ¡Gracias!';
+    }
+  }
+  if (!URL_SB || !KEY) return error('Falta la configuración del sitio.');
+  if (token.length < 40) return error('El link está incompleto. Abrilo de nuevo desde el mail.');
+  try { $('nombre').value = localStorage.getItem('resp_nombre') || ''; } catch (e) { /* sin storage */ }
+  rpc('contacto_publico', { p_token: token }).then(function (c) {
+    if (!c || !c.ok) return error('Este link ya no es válido (el contacto se anuló o el link está mal copiado).');
+    mostrar(c);
+  }).catch(function () { error('No se pudo abrir el caso. Probá de nuevo en un rato.'); });
+  $('opciones').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-estado]'); if (!b) return;
+    estado = b.dataset.estado;
+    Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
+    $('texto-lbl').textContent = estado === 'resuelto' ? 'Cómo se resolvió' : 'Qué se está haciendo';
+  });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = $('msg'), nom = $('nombre').value.trim(), txt = $('texto').value.trim();
+    msg.className = 'msg mal';
+    if (!estado) { msg.textContent = 'Elegí si está en curso o resuelto.'; return; }
+    if (!txt) { msg.textContent = 'Contá brevemente qué se hizo.'; $('texto').focus(); return; }
+    if (!nom) { msg.textContent = 'Poné tu nombre.'; $('nombre').focus(); return; }
+    try { localStorage.setItem('resp_nombre', nom); } catch (er) { /* */ }
+    $('enviar').disabled = true; msg.className = 'msg'; msg.textContent = 'Enviando…';
+    rpc('contacto_responder', { p_token: token, p_nombre: nom, p_texto: txt, p_estado: estado }).then(function (r) {
+      if (!r || !r.ok) {
+        var m = { ya_resuelto: 'Este caso ya estaba resuelto.', link_invalido: 'Este link ya no es válido.', demasiadas: 'Este caso ya tiene demasiadas respuestas: avisale a la oficina.' }[r && r.motivo] || 'No se pudo guardar.';
+        msg.className = 'msg mal'; msg.textContent = m; $('enviar').disabled = false; return;
+      }
+      msg.className = 'msg ok';
+      msg.textContent = estado === 'resuelto' ? '✓ ¡Listo! Quedó resuelto y la oficina ya lo ve.' : '✓ Listo, la oficina ya ve que está en curso. Cuando se resuelva, volvé a este mismo link.';
+      return rpc('contacto_publico', { p_token: token }).then(function (c) { if (c && c.ok) { mostrar(c); $('texto').value = ''; $('enviar').disabled = false; } });
+    }).catch(function () { msg.className = 'msg mal'; msg.textContent = 'No se pudo enviar. Probá de nuevo.'; $('enviar').disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

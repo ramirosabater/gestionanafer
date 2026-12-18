@@ -1216,6 +1216,22 @@
   .ct-calidad{ font-size:12.5px; background:#f5f3ff; border:1px solid #ddd6fe; border-radius:10px; padding:8px 10px; margin-top:6px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
   .ct-calidad select{ font:inherit; padding:5px 8px; border-radius:8px; border:1px solid var(--border); }
   .ct-anul-txt{ color:#b91c1c; margin-top:4px; }
+  .ct-seg[hidden]{ display:none; }
+  .ct-seg{ margin-top:10px; font-size:12.5px; }
+  .ct-seg-tit{ font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:8px 0 4px; }
+  .ct-nota{ border-left:3px solid #f59e0b; background:#fffbeb; border-radius:6px; padding:5px 8px; margin:4px 0; }
+  .ct-nota.ok{ border-color:#16a34a; background:#f0fdf4; }
+  .ct-nota div{ margin-top:2px; white-space:pre-wrap; }
+  .ct-aviso-l{ color:var(--ink-2); margin:2px 0; } .ct-aviso-l.mal{ color:#b45309; }
+  .ct-reenviar{ margin-top:6px; }
+  .cts-cab, .cts-fila{ display:grid; grid-template-columns:170px minmax(0,1fr) 80px; gap:8px; align-items:center; }
+  .cts-cab{ font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:6px 0; }
+  .cts-fila{ margin-bottom:6px; }
+  .cts-fila input:not([type=checkbox]){ font:inherit; font-size:13.5px; border:1px solid var(--border); border-radius:8px; padding:7px 9px; background:var(--bg); color:var(--ink); width:100%; }
+  .cts-fila input[readonly]{ background:var(--surface-2); }
+  .cts-act{ font-size:12.5px; display:flex; gap:5px; align-items:center; }
+  #cts-agregar{ margin-top:6px; }
+  @media (max-width:640px){ .cts-cab{ display:none; } .cts-fila{ grid-template-columns:1fr; border-bottom:1px solid var(--border); padding-bottom:8px; } }
 
   /* Calidad › Muestreo diario (calidad-muestreo.js) */
   .mu-modos{ display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
@@ -2021,14 +2037,13 @@
           <div class="ct-prod-tit">🔬 Reclamo de producto: pasa a Calidad (Reclamos de PT)</div>
           <div class="ct-grid">
             <div class="field"><label for="ct-prod">Producto</label><select id="ct-prod"></select></div>
-            <div class="field"><label for="ct-recl">Qué reclama</label><select id="ct-recl"></select></div>
             <div class="field"><label for="ct-lote">Lote <span class="fm-hint">si lo sabe</span></label><input type="text" id="ct-lote" maxlength="30"></div>
             <div class="field"><label for="ct-cant">Cantidad</label><input type="number" id="ct-cant" min="1" value="1"></div>
           </div>
         </div>
         <div class="ct-grid">
           <div class="field ct-span3"><label for="ct-detalle">Detalle</label><textarea id="ct-detalle" rows="2" maxlength="2000" placeholder="Qué pidió o qué pasó, con lo necesario para seguirlo"></textarea></div>
-          <div class="field" id="ct-derivar-f"><label for="ct-derivar">Derivado a</label><input type="text" id="ct-derivar" maxlength="60" list="ct-derivar-dl"><datalist id="ct-derivar-dl"></datalist></div>
+          <div class="field" id="ct-derivar-f"><label for="ct-derivar">Derivado a <span class="fm-hint">le llega un mail</span></label><select id="ct-derivar"></select></div>
         </div>
         <div class="ct-pie">
           <label class="ct-check"><input type="checkbox" id="ct-pend"> Queda pendiente <span class="fm-hint">(para seguimiento)</span></label>
@@ -2044,6 +2059,7 @@
       <div class="cal-acciones">
         <div class="mu-modos" id="ct-modos" role="tablist"><button type="button" data-modo="registro" class="active">Registro</button><button type="button" data-modo="pendientes">Pendientes<span id="ct-modo-pend"></span></button><button type="button" data-modo="estad">Estadísticas</button></div>
         <button type="button" class="fbar-limpiar" data-limpiar="ct" data-fbar="ct-fbar" title="Volver a los filtros de entrada" hidden>✕ Limpiar filtros</button>
+        <button class="btn" id="ct-sectores-btn" title="A qué email se avisa a cada sector cuando se le deriva un contacto">✉ Sectores y avisos</button>
         <button class="btn" id="ct-csv" title="Descargar lo filtrado">⬇ CSV</button>
       </div>
     </div>
@@ -3579,6 +3595,23 @@
   </div>
 </div>
 
+<div class="overlay" id="cts-overlay">
+  <div class="modal wide" id="cts-modal">
+    <h3>Sectores y avisos</h3>
+    <div class="sub">Cuando un contacto queda pendiente y se deriva a un sector, le llega un mail con el caso y un link para responder (en curso o resuelto) sin entrar a Gestión. Si en 2 días no responde, le llega un recordatorio. Podés poner varios emails separados por coma.</div>
+    <div class="modal-scroll-body">
+      <div class="cts-cab"><span>Sector</span><span>Emails a los que se avisa</span><span></span></div>
+      <div id="cts-lista"></div>
+      <button type="button" class="btn" id="cts-agregar">+ Agregar sector</button>
+      <div class="ct-msg" id="cts-msg"></div>
+    </div>
+    <div class="modal-actions">
+      <div class="left"><button class="btn" id="cts-cancel">Cerrar</button></div>
+      <button class="btn primary" id="cts-save">Guardar</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="ct-overlay">
   <div class="modal wide" id="ct-modal">
     <h3 id="ctm-title">Contacto</h3>
@@ -3590,10 +3623,11 @@
         <div class="field ct-span3"><label for="ctm-dir">Dirección</label><input type="text" id="ctm-dir" maxlength="120"></div>
         <div class="field ct-span3"><label for="ctm-detalle">Detalle</label><textarea id="ctm-detalle" rows="3" maxlength="2000"></textarea></div>
         <div class="field"><label for="ctm-estado">Estado</label><select id="ctm-estado"><option value="pendiente">Pendiente</option><option value="en_curso">En curso</option><option value="resuelto">Resuelto</option></select></div>
-        <div class="field ct-span2"><label for="ctm-derivar">Derivado a</label><input type="text" id="ctm-derivar" maxlength="60" list="ctm-derivar-dl"><datalist id="ctm-derivar-dl"></datalist></div>
+        <div class="field ct-span2"><label for="ctm-derivar">Derivado a</label><select id="ctm-derivar"></select></div>
         <div class="field ct-span3"><label for="ctm-resol">Cómo se resolvió <span class="fm-hint">qué se hizo y cuándo</span></label><textarea id="ctm-resol" rows="2" maxlength="2000"></textarea></div>
       </div>
       <div class="ct-calidad" id="ctm-calidad" hidden></div>
+      <div class="ct-seg" id="ctm-seg" hidden></div>
     </div>
     <div class="modal-actions">
       <div class="left">
