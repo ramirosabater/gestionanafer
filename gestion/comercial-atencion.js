@@ -23,7 +23,7 @@
     { k: 'll_pp_llamada', l: 'PP llamada', t: 'Pedidos por llamada' }, { k: 'll_pp_redes', l: 'PP redes', t: 'Pedidos por redes sociales' },
     { k: 'll_pp_email', l: 'PP email', t: 'Pedidos por email' }, { k: 'll_pp_wpp', l: 'PP WhatsApp', t: 'Pedidos por WhatsApp' },
   ];
-  var S = { filas: [], error: '', ctx: null };
+  var S = { filas: [], error: '', ctx: null, serv: {} };   // serv: pedidos de servicio técnico por mes ('2026-11') según el registro de contactos
 
   function norm(t) { return String(t == null ? '' : t).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -47,6 +47,13 @@
     if (porNombre[k]) return porNombre[k];
     var m = k.match(/^(\d+)\b/);   // "32 VENTA MAQUINA…"
     return m && DFC[m[1]] ? m[1] : '';
+  }
+  // Pedidos de servicio técnico del mes: del registro de contactos si hay; si no, lo cargado a mano.
+  function pedidosServ(anio, mes) {
+    var k = anio + '-' + String(mes).padStart(2, '0');
+    if (S.serv[k] != null) return { n: S.serv[k], registro: true };
+    var f = filaDe(anio, mes);
+    return f && f.pedido_serv_tec != null ? { n: n(f.pedido_serv_tec), registro: false } : null;
   }
   function filaDe(anio, mes) { // mes 1..12
     var p = anio + '-' + String(mes).padStart(2, '0') + '-01';
@@ -97,25 +104,26 @@
     meses.forEach(function (i) {
       var e = D[i], f = filaDe(ctx.anio, i + 1);
       tv += e.venta; tr += e.repuestos; ts += e.servicios; tt += e.total; maxT = Math.max(maxT, e.total);
-      if (f && f.pedido_serv_tec != null) { tp += n(f.pedido_serv_tec); hayP = true; }
+      var ps = pedidosServ(ctx.anio, i + 1);
+      if (ps) { tp += ps.n; hayP = true; if (ps.registro) origenes.registro = 1; }
       if (e.origen) origenes[e.origen] = 1;
     });
-    var filasD = meses.filter(function (i) { var f = filaDe(ctx.anio, i + 1); return D[i].origen || (f && f.pedido_serv_tec != null); });
+    var filasD = meses.filter(function (i) { return D[i].origen || pedidosServ(ctx.anio, i + 1); });
     $('atDispSub').textContent = (ctx.unidad && ctx.unidad !== 'Compañía' ? ctx.unidad + ' · ' : '') + periodo + ' · ' +
-      (Object.keys(origenes).length ? 'según ' + ['facturación', 'planilla'].filter(function (o) { return origenes[o]; }).join(' y ') : 'sale de la facturación (productos 32, 36/63 y 37)');
+      (origenes.facturación || origenes.planilla ? 'según ' + ['facturación', 'planilla'].filter(function (o) { return origenes[o]; }).join(' y ') : 'sale de la facturación (productos 32, 36/63 y 37)');
     dE.innerHTML = faltaTabla + (filasD.length
       ? '<div class="tiles at-tiles">' +
           mini('Máquinas vendidas', ent(tv), 'cód. 32') + mini('Repuestos', ent(tr), 'cód. 36/63') + mini('Servicios', ent(ts), 'cód. 37') +
-          mini('Facturación', plata(tt), 'los tres juntos', 'var(--blue)') + mini('Pedidos serv. téc.', hayP ? ent(tp) : '—', 'carga manual') +
+          mini('Facturación', plata(tt), 'los tres juntos', 'var(--blue)') + mini('Pedidos serv. téc.', hayP ? ent(tp) : '—', origenes.registro ? 'del registro de contactos' : 'carga manual') +
         '</div><div class="scrollx"><table class="at-tab"><thead><tr><th>Mes</th><th class="num" title="Venta de máquina frío/calor (cód. 32)">Venta (32)</th>' +
           '<th class="num" title="Canillas y repuestos (cód. 36 y 63)">Repuestos (36/63)</th><th class="num" title="Servicio técnico / saneo (cód. 37)">Servicios (37)</th>' +
           '<th class="num">Total $</th><th class="num" title="Pedidos de servicio técnico (carga manual)">Pedido serv. téc.</th></tr></thead><tbody>' +
         filasD.map(function (i) {
-          var e = D[i], f = filaDe(ctx.anio, i + 1);
+          var e = D[i], ps = pedidosServ(ctx.anio, i + 1);
           return '<tr><td>' + MESES[i] + (e.origen === 'planilla' ? ' <span class="at-orig" title="Este mes no tiene facturación cargada: se muestra lo de la planilla">planilla</span>' : '') + '</td>' +
             '<td class="num">' + (e.origen ? ent(e.venta) : '—') + '</td><td class="num">' + (e.origen ? ent(e.repuestos) : '—') + '</td><td class="num">' + (e.origen ? ent(e.servicios) : '—') + '</td>' +
             '<td class="num"><div class="cbar">' + barra(e.total, maxT, 'var(--blue)') + '<b>' + (e.origen ? plata(e.total) : '—') + '</b></div></td>' +
-            '<td class="num">' + (f && f.pedido_serv_tec != null ? ent(f.pedido_serv_tec) : '—') + '</td></tr>';
+            '<td class="num"' + (ps && ps.registro ? ' title="Contado del registro de contactos (servicio técnico)"' : '') + '>' + (ps ? ent(ps.n) + (ps.registro ? ' <span class="at-orig at-reg">registro</span>' : '') : '—') + '</td></tr>';
         }).join('') +
         '</tbody><tfoot><tr><td>Total</td><td class="num">' + ent(tv) + '</td><td class="num">' + ent(tr) + '</td><td class="num">' + ent(ts) + '</td><td class="num">' + plata(tt) + '</td><td class="num">' + (hayP ? ent(tp) : '—') + '</td></tr></tfoot></table></div>'
       : '<div class="empty">Sin ventas de dispenser F/C en el período.</div>');
@@ -157,11 +165,26 @@
           S.filas = [];
         } else { S.error = ''; S.filas = Array.isArray(x.j) ? x.j : []; }
       })
-      .catch(function () { S.error = 'No se pudieron leer los datos de Atención al cliente.'; S.filas = []; });
+      .catch(function () { S.error = 'No se pudieron leer los datos de Atención al cliente.'; S.filas = []; })
+      .then(function () { return contarServicios(ctx); });
+  }
+  // Servicio técnico del registro de contactos, por mes (si la tabla existe y el perfil la puede ver)
+  function contarServicios(ctx) {
+    var desde = (new Date().getFullYear() - 2) + '-01-01';
+    return ctx.sbFetch(ctx.url + '/rest/v1/comercial_contactos?select=fecha&tipo=eq.servicio&anulado_en=is.null&fecha=gte.' + desde + '&limit=20000', { headers: ctx.H() })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (l) {
+        S.serv = {};
+        (Array.isArray(l) ? l : []).forEach(function (c) {
+          var d = new Date(c.fecha); if (isNaN(d)) return;
+          var k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+          S.serv[k] = (S.serv[k] || 0) + 1;
+        });
+      }).catch(function () { S.serv = {}; });
   }
 
   // ---------- Carga manual de un mes ----------
-  var CAMPOS = [{ k: 'pedido_serv_tec', l: 'Pedidos de servicio técnico', grupo: 'Dispenser FC' }].concat(
+  var CAMPOS = [{ k: 'pedido_serv_tec', l: 'Pedidos de servicio técnico (si no está en el registro de contactos)', grupo: 'Dispenser FC' }].concat(
     LLAMADAS.map(function (c) { return { k: c.k, l: c.t ? c.l + ' — ' + c.t : c.l, grupo: 'Llamadas del sistema' }; }));
   function abrirCarga() {
     var ctx = S.ctx; if (!ctx) return;

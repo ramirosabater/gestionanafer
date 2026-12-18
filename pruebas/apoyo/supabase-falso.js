@@ -58,7 +58,8 @@
         // RPC: la respuesta la pone la prueba en DB.__rpc[nombre] (valor o función(args))
         rpc: function (nombre, args) {
           S.escrituras.push(["__rpc", nombre, args || {}]);
-          var r = (DB.__rpc || {})[nombre];
+          // (una prueba puede poner funciones en window.__RPCFN para responder según lo que llega)
+          var r = (window.__RPCFN && window.__RPCFN[nombre]) || (DB.__rpc || {})[nombre];
           if (typeof r === "function") r = r(args || {}, DB);
           return Promise.resolve({ data: r === undefined ? null : JSON.parse(JSON.stringify(r)), error: null });
         },

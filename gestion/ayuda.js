@@ -206,6 +206,26 @@
         { t: "El mes en curso aparece más claro en los gráficos porque todavía no terminó. <b>↻ Actualizar</b> vuelve a leer los datos." },
       ] },
     ],
+    atencion: [
+      { titulo: "Registrar un contacto", pasos: [
+        { t: "Cada vez que un cliente llama, escribe por WhatsApp, redes o email, o viene a la oficina, lo anotamos acá. Así hay <b>seguimiento</b> y <b>estadísticas</b>." },
+        { t: "Primero tocá por dónde vino (<b>Canal</b>): queda elegido el último que usaste. Después, <b>qué es</b>: pedido, reclamo, servicio técnico, consulta, alta o baja.", foco: "#ct-carga" },
+        { t: "Elegí el <b>motivo</b> y escribí el <b>cliente</b> (te sugiero los que ya están). Si ya se contactó antes, te aviso cuántas veces y si tiene algo pendiente, y completo el teléfono y la dirección." },
+        { t: "Si es un <b>reclamo de producto</b> (calidad del agua o envase), elegí el producto y qué reclama: al guardar <b>pasa solo a Calidad</b> como reclamo de PT, con su número." },
+        { t: "Los reclamos y los servicios técnicos quedan <b>pendientes</b> (para seguirlos); los pedidos y consultas, resueltos. Lo podés cambiar con el tilde antes de guardar." },
+        { t: "Tocá <b>Guardar contacto</b> (o Enter) y queda listo para el siguiente. Si es de otro momento, tocá <b>🕑 cambiar</b> y poné la fecha y hora." },
+      ] },
+      { titulo: "Seguir los pendientes", pasos: [
+        { t: "En <b>Pendientes</b> están los contactos abiertos, del más viejo al más nuevo, con cuánto hace que esperan: en amarillo desde 2 días, en rojo desde 7.", foco: "#ct-modos" },
+        { t: "Tocá uno para abrirlo: cambiale el estado (<b>En curso</b> o <b>Resuelto</b>), a quién se derivó y <b>cómo se resolvió</b>. Para resolver un reclamo o un servicio técnico hay que contar qué se hizo." },
+        { t: "Si un contacto se cargó mal, abrilo y tocá <b>Anular</b> con el motivo: no se borra, pero deja de contar." },
+      ] },
+      { titulo: "Ver las estadísticas", pasos: [
+        { t: "En <b>Estadísticas</b> elegís el período y ves: cuántos contactos hubo, cuántos reclamos, servicios técnicos, altas y bajas, y cuánto se tarda en resolver.", foco: "#ct-modos" },
+        { t: "Abajo: por tipo, por canal, motivos de reclamo y de baja, problemas de los dispensers, días y horarios con más movimiento, clientes que más se contactan y los últimos 12 meses." },
+        { t: "Con <b>⬇ CSV</b> te llevás lo filtrado a Excel." },
+      ] },
+    ],
     comercial: [
       { titulo: "Leer el tablero comercial", pasos: [
         { t: "Arriba elegís qué mirar: <b>$ Facturación</b> o <b>Unidades</b>.", foco: "#medida" },
@@ -269,7 +289,7 @@
       ] },
     ],
   };
-  var NOMBRES = { inicio: "Inicio", logistica: "Logística", administracion: "Administración", calidad: "Calidad", tableros: "Dashboards", comercial: "Comercial", rrhh: "Recursos Humanos" };
+  var NOMBRES = { inicio: "Inicio", logistica: "Logística", administracion: "Administración", calidad: "Calidad", tableros: "Dashboards", atencion: "Atención al cliente", comercial: "Comercial", rrhh: "Recursos Humanos" };
 
   // ---------------- El sifón ----------------
   var sifN = 0;

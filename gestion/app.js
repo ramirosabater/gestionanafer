@@ -209,6 +209,7 @@
     {id:'ncpac',      label:'Acciones de mejora'},
     {id:'muestreo',   label:'Muestreo diario'},
     {id:'calidash',   label:'Indicadores de calidad'},
+    {id:'contactos',  label:'Registro de contactos'},
     {id:'tableros',   label:'Dashboards (todos los módulos)'},
     {id:'comercial',  label:'Tablero comercial', noTab:true},
     {id:'rrhh',       label:'Panel RR.HH.', noTab:true}
@@ -230,6 +231,9 @@
     {id:'tableros', label:'Dashboards', icon:'📈', color:'#0d9488',
      desc:'Los tableros de todos los módulos en un solo lugar, con la lectura de Sifoncito sobre lo que está pasando en la empresa.',
      tabs:['tableros']},
+    {id:'atencion', label:'Atención al cliente', icon:'☎️', color:'#0891b2',
+     desc:'Registro de contactos con clientes: pedidos, reclamos, servicio técnico, consultas, altas y bajas, con seguimiento y estadísticas.',
+     tabs:['contactos']},
     {id:'comercial', label:'Comercial', icon:'📊', color:'#2ba9e0', href:'comercial-dashboard.html',
      desc:'Cumplimiento presupuestario, facturación por unidad de negocio, clientes y altas/bajas.',
      tabs:['comercial']},
@@ -271,7 +275,7 @@
   function isLoggedIn(){ return !!currentRole(); }
   // Pestañas que se agregaron después de crear los perfiles: si el perfil no
   // dice nada, la ve (y edita) quien administra accesos; el resto, no.
-  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','muestreo','calidash','tableros','solicitudes'];
+  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','muestreo','calidash','tableros','solicitudes','contactos'];
   function tabPermiso(tabId){
     var r = currentRole();
     if(!r) return 'oculta';
@@ -840,6 +844,7 @@
     });
     if(v==='tableros'){ if(window.Tableros) window.Tableros.mostrar(); }
     else if(v==='muestreo'){ if(window.Muestreo) window.Muestreo.mostrar(); }
+    else if(v==='contactos'){ if(window.Contactos) window.Contactos.mostrar(); }
     else if((VISTAS_CALIDAD||[]).indexOf(v)!==-1 && window.Calidad) window.Calidad.mostrar(v);
     if(v==='day') fetchDay(state.day);
     if(v==='dashboard') fetchDashboard();
@@ -856,7 +861,7 @@
   document.getElementById('tab-solicitudes').addEventListener('click', function(){ setView('solicitudes'); });
   document.getElementById('tab-pagos').addEventListener('click', function(){ setView('pagos'); });
   document.getElementById('tab-tesoreria').addEventListener('click', function(){ setView('tesoreria'); });
-  var VISTAS_CALIDAD = ['reclamos','ncpac','muestreo','calidash','tableros'];
+  var VISTAS_CALIDAD = ['reclamos','ncpac','muestreo','calidash','tableros','contactos'];
   VISTAS_CALIDAD.forEach(function(c){ document.getElementById('tab-'+c).addEventListener('click', function(){ setView(c); }); });
 
   // ---------- Rendering: grid view ----------

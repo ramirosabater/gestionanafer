@@ -359,9 +359,29 @@ export function calcular(D: Datos, hoy: string): Modulo[] {
     const conLlam = at.filter((f) => LLAMADAS_AT.some((c) => f[c] != null));
     const ymDfc = Object.keys(dfc).filter((k) => k < ymAct).sort().pop();
     const ymLl = conLlam.map((f) => String(f.periodo).slice(0, 7)).filter((k) => k < ymAct).sort().pop();
-    if (!ymDfc && !ymLl) return;
+    // Registro de contactos: últimos 7 días (hasta ayer) y pendientes
+    const ctos = (D.comercial_contactos || []).filter((c) => !c.anulado_en);
+    const fAR = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+    const haceDias = (n0: number) => { const x = new Date(hoy + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - n0); return x.toISOString().slice(0, 10); };
+    const sem = ctos.filter((c) => { const f = fAR(c.fecha); return f >= haceDias(7) && f < hoy; });
+    const sem4 = ctos.filter((c) => { const f = fAR(c.fecha); return f >= haceDias(35) && f < haceDias(7); });
+    const abiertos = ctos.filter((c) => c.estado !== 'resuelto');
+    const viejos = abiertos.filter((c) => fAR(c.fecha) <= haceDias(7));
+    if (!ymDfc && !ymLl && !ctos.length) return;
     seguro('atencion', 'Atención al cliente', '☎️', '#8b5cf6', () => {
       const tarjetas: Tarjeta[] = [], lecturas: Lect[] = [];
+      if (ctos.length) {
+        const cuenta = (l: Fila[], t: string) => l.filter((c) => c.tipo === t).length;
+        const rec = cuenta(sem, 'reclamo'), serv = cuenta(sem, 'servicio'), alt = cuenta(sem, 'alta'), baj = cuenta(sem, 'baja');
+        const prom = sem4.length / 4, v = variacion(sem.length, prom, null);
+        tarjetas.push({ label: 'Contactos de clientes (últimos 7 días)', valor: fmtN(sem.length), sub: [rec + ' reclamo' + (rec === 1 ? '' : 's'), serv + ' serv. técnico', alt + ' alta' + (alt === 1 ? '' : 's') + ' / ' + baj + ' baja' + (baj === 1 ? '' : 's')].join(' · '), tono: 'info' });
+        tarjetas.push({ label: 'Contactos pendientes', valor: fmtN(abiertos.length), sub: viejos.length ? viejos.length + ' con 7 días o más sin resolver' : 'ninguno con 7 días o más', tono: viejos.length ? 'mal' : 'bien' });
+        if (prom >= 5) lecturas.push({ tono: 'info', peso: 0.3, texto: 'Esta semana hubo <b>' + fmtN(sem.length) + ' contactos</b> de clientes (' + v.txt.replace('promedio 6 meses', 'promedio de las 4 semanas anteriores') + ').' });
+        const recPrev = cuenta(sem4, 'reclamo') / 4;
+        if (rec >= 3 && rec >= recPrev * 1.5) lecturas.push({ tono: 'mal', peso: 0.9, texto: 'Los <b>reclamos</b> subieron: ' + rec + ' esta semana contra ' + fmtN(Math.round(recPrev * 10) / 10) + ' por semana antes.' });
+        if (baj > alt && baj >= 2) lecturas.push({ tono: 'mal', peso: 0.8, texto: 'Hubo más <b>bajas</b> (' + baj + ') que <b>altas</b> (' + alt + ') registradas en la semana.' });
+        if (viejos.length) lecturas.push({ tono: 'mal', peso: 0.7, texto: '<b>' + viejos.length + ' contacto' + (viejos.length === 1 ? '</b> lleva' : 's</b> llevan') + ' 7 días o más sin resolver (reclamos o servicio técnico).' });
+      }
       if (ymDfc) {
         const sv = mesesHasta(ymDfc, 24).map((k) => ({ ym: k, v: dfc[k] ? dfc[k].venta : 0 }));
         const st = mesesHasta(ymDfc, 24).map((k) => ({ ym: k, v: dfc[k] ? dfc[k].total : 0 }));
@@ -532,7 +552,7 @@ async function todas(sb: any, tabla: string, cols = '*', filtro?: (q: any) => an
 // deno-lint-ignore no-explicit-any
 export async function leerDatos(sb: any): Promise<Datos> {
   const hace13 = new Date(); hace13.setMonth(hace13.getMonth() - 13); hace13.setDate(1);
-  const [trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes, comercial_atencion_mes, comercial_producto_mensual] = await Promise.all([
+  const [trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes, comercial_atencion_mes, comercial_producto_mensual, comercial_contactos] = await Promise.all([
     todas(sb, 'trips', 'id,date,truck,route_id'), todas(sb, 'visits', 'id,date'), todas(sb, 'trucks', 'id,label,active,scope'),
     todas(sb, 'facturas', 'id,fecha,monto,estado,anulado_en'), todas(sb, 'ordenes_pago', 'id,fecha,monto,estado,tipo,aplicaciones,factura_ids,anulado_en'),
     todas(sb, 'cuentas', 'id,tipo,saldo_inicial'), todas(sb, 'movimientos', 'id,cuenta_id,fecha,tipo,monto,anulado_en'),
@@ -542,8 +562,9 @@ export async function leerDatos(sb: any): Promise<Datos> {
     todas(sb, 'fichajes', 'id,legajo,tipo,estado,autorizado,timestamp', (q) => q.gte('timestamp', hace13.toISOString()).order('timestamp').order('id')),
     todas(sb, 'comercial_atencion_mes', '*'),
     todas(sb, 'comercial_producto_mensual', 'anio,mes,producto,producto_clave,real_qty,real_monto', (q) => q.gte('anio', new Date().getFullYear() - 2).gt('real_qty', 0)),
+    todas(sb, 'comercial_contactos', 'id,fecha,tipo,estado,anulado_en', (q) => q.or('fecha.gte.' + new Date(Date.now() - 40 * 864e5).toISOString() + ',estado.neq.resuelto').order('fecha').order('id')),
   ]);
-  return { trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes, comercial_atencion_mes, comercial_producto_mensual };
+  return { trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes, comercial_atencion_mes, comercial_producto_mensual, comercial_contactos };
 }
 const EMAIL_OK = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 

@@ -1165,6 +1165,57 @@
   .cal-personal td.c{ text-align:center; }
   .cal-personal select{ font-size:12.5px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
   body.cal-recepcion #rq-fbar, body.cal-recepcion #rq-csv, body.cal-recepcion [data-limpiar="rq"], body.cal-recepcion #rq-table thead{ display:none !important; }
+  /* Atención al cliente › Registro de contactos (contactos.js) */
+  .ct-aviso{ background:#fef3c7; color:#92400e; border-radius:10px; padding:8px 12px; margin:8px 0; font-size:13px; }
+  .ct-carga{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px; margin:10px 0 14px; box-shadow:0 1px 2px rgba(0,0,0,.03); }
+  .ct-fila{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .ct-et{ font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); min-width:64px; }
+  .ct-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+  .ct-chip{ --c:var(--area-color,#0891b2); display:inline-flex; align-items:center; gap:5px; border:1px solid var(--border); background:var(--surface); color:var(--ink); border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  .ct-chip:hover{ border-color:var(--c); }
+  .ct-chip.on{ background:var(--c); border-color:var(--c); color:#fff; font-weight:600; }
+  .ct-tipos .ct-chip{ font-size:13.5px; padding:7px 14px; }
+  .ct-grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0 12px; }
+  .ct-span2{ grid-column:span 2; } .ct-span3{ grid-column:1 / -1; }
+  @media (max-width:760px){ .ct-grid{ grid-template-columns:minmax(0,1fr); } .ct-span2, .ct-span3{ grid-column:auto; } }
+  .ct-oculto-lbl{ visibility:hidden; }
+  #ct-motivo-otro-f:has(#ct-motivo-otro[hidden]){ display:none; }
+  .ct-hist{ font-size:12.5px; color:var(--ink-2); background:var(--surface-2); border-radius:8px; padding:6px 10px; margin:-2px 0 10px; }
+  .ct-rojo{ color:#b91c1c; }
+  .ct-producto{ border:1px dashed #a78bfa; background:#f5f3ff; border-radius:10px; padding:8px 10px 0; margin:0 0 10px; }
+  .ct-prod-tit{ font-size:12.5px; font-weight:700; color:#5b21b6; margin-bottom:6px; }
+  .ct-pie{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+  .ct-check{ display:inline-flex; align-items:center; gap:6px; font-size:13px; margin-right:auto; }
+  .ct-link{ border:0; background:none; color:var(--accent,#2563eb); cursor:pointer; font-size:12.5px; padding:0; text-decoration:underline; }
+  .ct-msg{ font-size:12.5px; color:var(--ink-2); }
+  .ct-msg.ok{ color:#15803d; font-weight:600; } .ct-msg.mal{ color:#b91c1c; font-weight:600; }
+  .ct-table td{ font-size:12.5px; vertical-align:top; }
+  .ct-table tbody tr{ cursor:pointer; }
+  body.tab-readonly table.day-table.ct-table tr.day-row{ pointer-events:auto; cursor:pointer; }
+  .ct-table tr.anulada td{ opacity:.55; text-decoration:line-through; }
+  .ct-num{ color:var(--muted); font-variant-numeric:tabular-nums; }
+  .ct-canal{ font-size:11.5px; color:var(--ink-2); }
+  .ct-tipo{ --c:#64748b; display:inline-block; font-size:11.5px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 12%, transparent); border-radius:6px; padding:1px 7px; }
+  .ct-sub{ display:block; font-size:11px; color:var(--muted); margin-top:2px; }
+  .ct-sub.amar{ color:#b45309; font-weight:600; } .ct-sub.rojo{ color:#b91c1c; font-weight:700; }
+  .ct-cal{ color:#6d28d9; } .ct-resol{ color:#15803d; }
+  .ct-det{ max-width:340px; white-space:pre-wrap; }
+  .ct-quien{ font-size:11.5px; color:var(--muted); }
+  .ct-est{ display:inline-block; font-size:11px; font-weight:700; border-radius:999px; padding:2px 8px; }
+  .ct-est.ok{ background:#dcfce7; color:#166534; } .ct-est.pend{ background:#fee2e2; color:#991b1b; } .ct-est.curso{ background:#fef3c7; color:#92400e; } .ct-est.anul{ background:var(--surface-2); color:var(--muted); }
+  .ct-vacio{ text-align:center; color:var(--muted); padding:22px !important; }
+  .ct-mas{ display:block; margin:10px auto; }
+  .ct-dash{ margin-top:12px; }
+  .ct-barrow .barcount small{ color:var(--muted); font-weight:400; font-size:10.5px; }
+  .ct-barrow{ grid-template-columns:150px 1fr 58px; }
+  .ct-meses-p{ margin-top:12px; }
+  .ct-meses td.num, .ct-meses th.num{ text-align:right; }
+  .ct-calidad[hidden], .ct-hist[hidden], .ct-producto[hidden], #ct-campos[hidden], .ct-carga[hidden]{ display:none !important; }
+  #ct-fecha{ font:inherit; font-size:13px; border:1px solid var(--border); border-radius:8px; padding:5px 8px; background:var(--bg); color:var(--ink); }
+  .ct-calidad{ font-size:12.5px; background:#f5f3ff; border:1px solid #ddd6fe; border-radius:10px; padding:8px 10px; margin-top:6px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .ct-calidad select{ font:inherit; padding:5px 8px; border-radius:8px; border:1px solid var(--border); }
+  .ct-anul-txt{ color:#b91c1c; margin-top:4px; }
+
   /* Calidad › Muestreo diario (calidad-muestreo.js) */
   .mu-modos{ display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
   .mu-modos button{ border:0; background:var(--surface); color:var(--ink-2); font-size:12.5px; padding:7px 12px; cursor:pointer; }
@@ -1274,6 +1325,7 @@
     <button class="viewtab" id="tab-ncpac"><span class="vt-ico" aria-hidden="true">📋</span>Acciones de mejora</button>
     <button class="viewtab" id="tab-muestreo"><span class="vt-ico" aria-hidden="true">🧪</span>Muestreo diario</button>
     <button class="viewtab" id="tab-calidash"><span class="vt-ico" aria-hidden="true">📈</span>Indicadores</button>
+    <button class="viewtab" id="tab-contactos"><span class="vt-ico" aria-hidden="true">☎️</span>Registro de contactos</button>
     <button class="viewtab" id="tab-tableros"><span class="vt-ico" aria-hidden="true">📈</span>Dashboards</button>
   </div>
   <div class="menu-sub" id="menu-sub" hidden></div>
@@ -1943,6 +1995,91 @@
         <tbody id="pq-body"></tbody>
       </table>
     </div>
+  </div>
+
+  <div id="view-contactos" hidden>
+    <div class="toolbar">
+      <div style="font-size:12.5px; color:var(--ink-2);">Atención al cliente · cada llamada, WhatsApp, mensaje o visita: pedidos, reclamos, servicio técnico, consultas, altas y bajas</div>
+    </div>
+    <div class="ct-aviso" id="ct-aviso" hidden></div>
+    <section class="ct-carga" id="ct-carga" hidden>
+      <div class="ct-fila"><span class="ct-et">Canal</span><div class="ct-chips" id="ct-canales"></div></div>
+      <div class="ct-fila"><span class="ct-et">¿Qué es?</span><div class="ct-chips ct-tipos" id="ct-tipos"></div></div>
+      <div id="ct-campos" hidden>
+        <div class="ct-grid">
+          <div class="field" id="ct-motivo-f"><label for="ct-motivo" id="ct-motivo-label">Motivo</label><select id="ct-motivo"></select></div>
+          <div class="field" id="ct-motivo-otro-f"><label for="ct-motivo-otro" class="ct-oculto-lbl">Otro motivo</label><input type="text" id="ct-motivo-otro" maxlength="80" placeholder="Escribí el motivo" hidden></div>
+          <div class="field ct-span2"><label for="ct-cliente">Cliente <span class="fm-hint">nombre o código</span></label><input type="text" id="ct-cliente" maxlength="120" list="ct-clientes-dl" autocomplete="off"><datalist id="ct-clientes-dl"></datalist></div>
+          <div class="field"><label for="ct-tel">Teléfono</label><input type="text" inputmode="tel" id="ct-tel" maxlength="40" autocomplete="off"></div>
+          <div class="field"><label for="ct-dir">Dirección</label><input type="text" id="ct-dir" maxlength="120" autocomplete="off"></div>
+          <div class="field"><label for="ct-unidad">Unidad</label><select id="ct-unidad"><option value="">—</option><option>Familia</option><option>Empresas</option><option>Comercios</option><option>Distribuidor</option><option>Sucursal</option><option>Otro</option></select></div>
+        </div>
+        <div class="ct-hist" id="ct-hist" hidden></div>
+        <div class="ct-producto" id="ct-producto-box" hidden>
+          <div class="ct-prod-tit">🔬 Reclamo de producto: pasa a Calidad (Reclamos de PT)</div>
+          <div class="ct-grid">
+            <div class="field"><label for="ct-prod">Producto</label><select id="ct-prod"></select></div>
+            <div class="field"><label for="ct-recl">Qué reclama</label><select id="ct-recl"></select></div>
+            <div class="field"><label for="ct-lote">Lote <span class="fm-hint">si lo sabe</span></label><input type="text" id="ct-lote" maxlength="30"></div>
+            <div class="field"><label for="ct-cant">Cantidad</label><input type="number" id="ct-cant" min="1" value="1"></div>
+          </div>
+        </div>
+        <div class="ct-grid">
+          <div class="field ct-span3"><label for="ct-detalle">Detalle</label><textarea id="ct-detalle" rows="2" maxlength="2000" placeholder="Qué pidió o qué pasó, con lo necesario para seguirlo"></textarea></div>
+          <div class="field" id="ct-derivar-f"><label for="ct-derivar">Derivado a</label><input type="text" id="ct-derivar" maxlength="60" list="ct-derivar-dl"><datalist id="ct-derivar-dl"></datalist></div>
+        </div>
+        <div class="ct-pie">
+          <label class="ct-check"><input type="checkbox" id="ct-pend"> Queda pendiente <span class="fm-hint">(para seguimiento)</span></label>
+          <span class="ct-fecha-w"><button type="button" class="ct-link" id="ct-fecha-btn" title="Para cargar un contacto de otro momento">🕑 Ahora · cambiar</button><span id="ct-fecha-f" hidden><input type="datetime-local" id="ct-fecha"></span></span>
+          <span class="ct-msg" id="ct-msg" role="status"></span>
+          <button type="button" class="btn" id="ct-limpiar">Limpiar</button>
+          <button type="button" class="btn primary" id="ct-guardar">Guardar contacto</button>
+        </div>
+      </div>
+    </section>
+    <div class="compras-section-head">
+      <h3>Contactos <span class="prov-count" id="ct-count"></span></h3>
+      <div class="cal-acciones">
+        <div class="mu-modos" id="ct-modos" role="tablist"><button type="button" data-modo="registro" class="active">Registro</button><button type="button" data-modo="pendientes">Pendientes<span id="ct-modo-pend"></span></button><button type="button" data-modo="estad">Estadísticas</button></div>
+        <button type="button" class="fbar-limpiar" data-limpiar="ct" data-fbar="ct-fbar" title="Volver a los filtros de entrada" hidden>✕ Limpiar filtros</button>
+        <button class="btn" id="ct-csv" title="Descargar lo filtrado">⬇ CSV</button>
+      </div>
+    </div>
+    <div class="fbar" id="ct-fbar">
+      <label class="fbar-f"><span>Período</span><select id="ct-f-periodo" class="scope-select"><option value="mes">Este mes</option><option value="hoy">Hoy</option><option value="7">Últimos 7 días</option><option value="mespasado">Mes pasado</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="anio">Este año</option><option value="">A medida</option></select></label>
+      <label class="fbar-f"><span>Desde</span><input type="date" id="ct-f-desde" class="ct-fecha-f"></label>
+      <label class="fbar-f"><span>Hasta</span><input type="date" id="ct-f-hasta" class="ct-fecha-f"></label>
+      <label class="fbar-f"><span>Tipo</span><select id="ct-f-tipo" class="scope-select"></select></label>
+      <label class="fbar-f"><span>Canal</span><select id="ct-f-canal" class="scope-select"></select></label>
+      <label class="fbar-f" id="ct-f-estado-f"><span>Estado</span><select id="ct-f-estado" class="scope-select"><option value="">Todos</option><option value="abiertos">Pendientes y en curso</option><option value="pendiente">Pendiente</option><option value="en_curso">En curso</option><option value="resuelto">Resuelto</option><option value="anulado">Anulados</option></select></label>
+      <label class="fbar-f fbar-buscar"><span>Buscar</span><input type="search" id="ct-f-buscar" class="prov-search" placeholder="Cliente, teléfono, detalle, Nº…"></label>
+    </div>
+    <div id="ct-lista">
+      <div class="day-wrap cal-wrap">
+        <table class="day-table cal-table ct-table">
+          <thead><tr><th>Nº</th><th>Fecha</th><th>Canal</th><th>Tipo</th><th>Cliente</th><th>Detalle</th><th>Derivado a</th><th>Estado</th><th>Cargó</th></tr></thead>
+          <tbody id="ct-body"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn ct-mas" id="ct-mas" hidden>Ver más</button>
+    </div>
+    <div id="ct-estad" hidden>
+      <div class="kpi-grid sg-kpis" id="ct-kpis"></div>
+      <div class="dash-grid ct-dash">
+        <div class="panel"><h4>Por tipo</h4><div id="ct-b-tipo"></div></div>
+        <div class="panel"><h4>Por canal</h4><div id="ct-b-canal"></div></div>
+        <div class="panel"><h4>Motivos de reclamo</h4><div id="ct-b-reclamo"></div></div>
+        <div class="panel"><h4>Servicio técnico: problema del equipo</h4><div id="ct-b-servicio"></div></div>
+        <div class="panel"><h4>Motivos de baja</h4><div id="ct-b-baja"></div></div>
+        <div class="panel"><h4>Consultas</h4><div id="ct-b-consulta"></div></div>
+        <div class="panel"><h4>Por día de la semana</h4><div id="ct-b-dia"></div></div>
+        <div class="panel"><h4>Por horario</h4><div id="ct-b-hora"></div></div>
+        <div class="panel"><h4>Clientes que más se contactaron</h4><div id="ct-b-clientes"></div></div>
+        <div class="panel"><h4>Reclamos y serv. técnico: derivados a</h4><div id="ct-b-derivado"></div></div>
+      </div>
+      <div class="panel ct-meses-p"><h4>Últimos 12 meses</h4><div class="day-wrap"><table class="day-table ct-meses" id="ct-meses"></table></div></div>
+    </div>
+    <div class="cq-nota">ⓘ Los reclamos de producto pasan solos a Calidad (Reclamos de PT). Los pendientes muestran cuánto hace que están abiertos: en amarillo desde 2 días, en rojo desde 7. Los contactos no se borran: se anulan.</div>
   </div>
 
   <div id="view-muestreo" hidden>
@@ -3440,6 +3577,32 @@
   </div>
 </div>
 
+<div class="overlay" id="ct-overlay">
+  <div class="modal wide" id="ct-modal">
+    <h3 id="ctm-title">Contacto</h3>
+    <div class="sub" id="ctm-sub"></div>
+    <div class="modal-scroll-body">
+      <div class="ct-grid">
+        <div class="field ct-span2"><label for="ctm-cliente">Cliente</label><input type="text" id="ctm-cliente" maxlength="120"></div>
+        <div class="field"><label for="ctm-tel">Teléfono</label><input type="text" inputmode="tel" id="ctm-tel" maxlength="40"></div>
+        <div class="field ct-span3"><label for="ctm-dir">Dirección</label><input type="text" id="ctm-dir" maxlength="120"></div>
+        <div class="field ct-span3"><label for="ctm-detalle">Detalle</label><textarea id="ctm-detalle" rows="3" maxlength="2000"></textarea></div>
+        <div class="field"><label for="ctm-estado">Estado</label><select id="ctm-estado"><option value="pendiente">Pendiente</option><option value="en_curso">En curso</option><option value="resuelto">Resuelto</option></select></div>
+        <div class="field ct-span2"><label for="ctm-derivar">Derivado a</label><input type="text" id="ctm-derivar" maxlength="60" list="ctm-derivar-dl"><datalist id="ctm-derivar-dl"></datalist></div>
+        <div class="field ct-span3"><label for="ctm-resol">Cómo se resolvió <span class="fm-hint">qué se hizo y cuándo</span></label><textarea id="ctm-resol" rows="2" maxlength="2000"></textarea></div>
+      </div>
+      <div class="ct-calidad" id="ctm-calidad" hidden></div>
+    </div>
+    <div class="modal-actions">
+      <div class="left">
+        <button class="btn" id="ctm-cancel">Cerrar</button>
+        <button class="btn" id="ctm-anular" style="color:var(--danger);">Anular</button>
+      </div>
+      <button class="btn primary" id="ctm-save">Guardar</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="muestreo-overlay">
   <div class="modal wide modal-lg" id="muestreo-modal">
     <h3 id="mu-title">Nuevo muestreo diario</h3>
@@ -3537,6 +3700,7 @@
 <script src="muestreo-parametros.js"></script>
 <script src="calidad-muestreo.js"></script>
 <script src="resumen-semanal.js"></script>
+<script src="contactos.js"></script>
 <script src="compras-seguimiento.js"></script>
 <script src="tableros.js"></script>
 <script src="ayuda.js" defer></script>
