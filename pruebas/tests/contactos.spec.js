@@ -42,7 +42,7 @@ async function entrar(page, email, extra) {
     window.__RPCFN = {
       calidad_lista: (a) => (a.p_id === "productos" ? ["B20A", "B12A"] : ["MG: cloro", "EE: insecto"]),
       contactos_buscar_cliente: (a) => (/pere/i.test(a.p_texto) ? [{ cliente: "PEREZ JUAN CARLOS", unidad: "Empresas" }] : []),
-      contacto_a_calidad: (a, DB) => { const c = DB.comercial_contactos.find((x) => x.id === a.p_id); c.reclamo_id = "rec_x"; DB.__rpc.contactos_reclamos_calidad = [{ id: "rec_x", numero: 43, anio: 2026, estado: "Abierto" }]; return { ok: true, numero: 43, anio: 2026 }; },
+      contacto_a_calidad: (a, DB) => { const c = DB.comercial_contactos.find((x) => x.id === a.p_id); c.reclamo_id = "rec_x"; c.estado = "en_curso"; DB.__rpc.contactos_reclamos_calidad = [{ id: "rec_x", numero: 43, anio: 2026, estado: "Abierto" }]; return { ok: true, numero: 43, anio: 2026 }; },
     };
   });
   const errores = await abrirGestion(page, datos(extra), { email });
@@ -103,14 +103,15 @@ test("carga rápida: pedido y reclamo de producto que pasa a Calidad; historial 
   await page.fill("#ct-lote", "L345");
   await page.click("#ct-guardar");
   await expect(page.locator("#ct-msg")).toContainText("Pasó a Calidad como reclamo Nº 43");
-  await expect(page.locator("#ct-msg")).toContainText("Se avisó por mail a Calidad (calidad@empresa.test)");
+  await expect(page.locator("#ct-msg")).toContainText("se cierra solo cuando Calidad lo cierre");
+  await expect(page.locator("#ct-msg")).not.toContainText("Se avisó por mail");   // Calidad lo trabaja en su módulo, sin mail
   w = (await escrituras(page, "comercial_contactos")).map((x) => x[2]);
   const rec = w.pop();
   expect(rec).toMatchObject({ tipo: "reclamo", motivo: "MG: cloro", estado: "pendiente", derivado_a: "Calidad", canal: "llamada" });
   const rpc = (await escrituras(page, "__rpc")).filter((x) => x[1] === "contacto_a_calidad").map((x) => x[2]);
   expect(rpc).toEqual([{ p_id: rec.id, p_producto: "B20A", p_reclamo: "MG: cloro", p_lote: "L345", p_cantidad: 1, p_desvio: "Mal gusto" }]);
   const fn = (await escrituras(page, "__funciones")).filter((x) => x[1] === "avisos-contactos").map((x) => x[2]);
-  expect(fn).toEqual([{ accion: "derivado", contacto_id: rec.id }]);
+  expect(fn).toEqual([]);
 
   // servicio técnico: se deriva solo a Servicio técnico, que no tiene email → avisa que lo cargue
   await page.click('[data-tipo="servicio"]');
@@ -120,8 +121,10 @@ test("carga rápida: pedido y reclamo de producto que pasa a Calidad; historial 
   await page.fill("#ct-cliente", "ROJAS LUIS");
   await page.click("#ct-guardar");
   await expect(page.locator("#ct-msg")).toContainText("Servicio técnico no tiene email");
+  expect((await escrituras(page, "__funciones")).filter((x) => x[1] === "avisos-contactos")).toHaveLength(1);
   // en el registro figura con el número de Calidad
   await expect(page.locator(`#ct-body tr[data-id="${rec.id}"]`)).toContainText("Calidad Nº 43");
+  await expect(page.locator(`#ct-body tr[data-id="${rec.id}"]`)).toContainText("En curso · en Calidad");
   expect(errores).toEqual([]);
 });
 

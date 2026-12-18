@@ -11,6 +11,9 @@
 //     (base-de-datos/comercial-contactos-avisos.sql), con x-avisos-clave.
 //     Contactos derivados que siguen pendientes o en curso hace 2 días o más;
 //     como mucho un recordatorio cada 2 días por contacto.
+//   Los reclamos de producto que pasaron a Calidad (reclamo_id) no se avisan:
+//   Calidad los ve en Reclamos de PT, como los de las sucursales, y al
+//   cerrarlos el contacto se resuelve solo (trigger en la base).
 // Cada mail queda en comercial_contactos_avisos.
 //
 // Publicarla con "Verify JWT" DESACTIVADO (la llamada programada no trae
@@ -44,7 +47,7 @@ const sinRep = (l: string[]) => l.map((x) => String(x || '').trim().toLowerCase(
 // Derivados, sin resolver, de hace 2 días o más; sin recordatorio en los últimos 2 días.
 export function elegirRecordatorios(contactos: Fila[], avisos: Fila[], ahora = Date.now()): Fila[] {
   return contactos.filter((c) => {
-    if (c.anulado_en || c.estado === 'resuelto' || !c.derivado_a) return false;
+    if (c.anulado_en || c.estado === 'resuelto' || !c.derivado_a || c.reclamo_id) return false;   // los que pasaron a Calidad los sigue Calidad
     if (dias(c.fecha, ahora) < 2) return false;
     return !avisos.some((a) => a.contacto_id === c.id && a.ok && (ahora - new Date(a.creado).getTime()) < 2 * 864e5 - 3600e3);
   });
@@ -131,7 +134,7 @@ async function enviar(para: string[], cc: string[], m: { asunto: string; html: s
 }
 
 // ---------------- Servidor ----------------
-const COLS = 'id,numero,fecha,canal,tipo,motivo,cliente,telefono,direccion,detalle,derivado_a,estado,notas,resp_token,creado_por,anulado_en';
+const COLS = 'id,numero,fecha,canal,tipo,motivo,cliente,telefono,direccion,detalle,derivado_a,estado,notas,resp_token,reclamo_id,creado_por,anulado_en';
 
 async function atender(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -180,6 +183,7 @@ async function atender(req: Request): Promise<Response> {
   const { data: c } = await admin.from('comercial_contactos').select(COLS).eq('id', String(body.contacto_id)).maybeSingle();
   if (!c || c.anulado_en) return json({ error: 'No encontré el contacto.' }, 404);
   if (!c.derivado_a) return json({ ok: false, sin_sector: true });
+  if (c.reclamo_id) return json({ ok: false, en_calidad: true });   // reclamo de producto: lo trabaja Calidad en su módulo
   const para = mailsDe(c.derivado_a);
   if (!para.length) {
     await registrar({ contacto_id: c.id, sector: c.derivado_a, tipo: 'derivado', para: [], ok: false, error: 'El sector no tiene email cargado.', por: u.user.email });

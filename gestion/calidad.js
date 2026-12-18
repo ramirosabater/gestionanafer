@@ -221,7 +221,8 @@
     $('rq-nro').textContent = r ? '' : 'Nº ' + siguienteNumero(S.reclamos, anioHoy) + ' / ' + anioHoy;
     $('rq-nro').title = r ? '' : 'Número que se le va a asignar (se confirma al guardar)';
     var miOrigen = origenDe(G.usuario());
-    $('rq-sub').textContent = r ? ('Cargado por ' + (r.creado_por || '—') + (r.origen ? ' · origen: ' + r.origen : ''))
+    $('rq-sub').textContent = r ? ('Cargado por ' + (r.creado_por || '—') + (r.origen ? ' · origen: ' + r.origen : '') +
+      (/\(atención al cliente\)$/.test(r.creado_por || '') ? ' · vino de Comercial › Atención al cliente: al cerrarlo, el contacto se resuelve solo con lo que pongas acá' : ''))
       : 'Lo cargás vos (' + G.usuario() + (miOrigen ? ' · ' + miOrigen : '') + ') · se numera al guardar';
     var ahora = new Date();
     var d = r || { fecha: hoy(), hora: String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0'), cantidad: 1, estado: 'Abierto', origen: miOrigen };

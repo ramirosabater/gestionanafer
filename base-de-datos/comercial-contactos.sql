@@ -39,6 +39,8 @@ create table if not exists public.comercial_contactos (
   anulado_por text not null default '',
   motivo_anulacion text not null default ''
 );
+-- notas de seguimiento (respuestas del sector y lo que dictamina Calidad)
+alter table public.comercial_contactos add column if not exists notas jsonb not null default '[]'::jsonb;  -- [{en, por, sector, texto, estado}]
 create index if not exists comercial_contactos_fecha_idx on public.comercial_contactos (fecha);
 create index if not exists comercial_contactos_pend_idx on public.comercial_contactos (estado) where estado <> 'resuelto' and anulado_en is null;
 create index if not exists comercial_contactos_cliente_idx on public.comercial_contactos (lower(cliente));
@@ -106,11 +108,39 @@ begin
     greatest(1, coalesce(p_cantidad, 1)), coalesce(nullif(trim(p_desvio), ''), 'Otros'), coalesce(p_reclamo, ''), left(c.cliente, 80),
     trim(concat_ws(' · ', nullif(c.detalle, ''), nullif('Tel. ' || nullif(c.telefono, ''), 'Tel. '), nullif(c.direccion, ''), 'Contacto #' || c.numero || ' (' || c.canal || ')')),
     'Atención al cliente', 'Abierto', coalesce(auth.jwt() ->> 'email', '') || ' (atención al cliente)', now());
-  update comercial_contactos set reclamo_id = nuevo, derivado_a = case when derivado_a = '' then 'Calidad' else derivado_a end where id = p_id;
+  -- el contacto queda en curso, en manos de Calidad (como los reclamos de las sucursales)
+  update comercial_contactos set reclamo_id = nuevo, derivado_a = 'Calidad',
+    estado = case when estado = 'resuelto' then estado else 'en_curso' end,
+    notas = notas || jsonb_build_array(jsonb_build_object('en', now(), 'por', 'Sistema', 'sector', 'Calidad',
+      'texto', 'Pasó a Calidad como reclamo de PT Nº ' || nro || '. Se cierra solo cuando Calidad lo cierre.', 'estado', 'en_curso'))
+  where id = p_id;
   return json_build_object('ok', true, 'numero', nro, 'anio', v_anio);
 end $$;
 revoke all on function public.contacto_a_calidad(text, text, text, text, numeric, text) from public, anon;
 grant execute on function public.contacto_a_calidad(text, text, text, text, numeric, text) to authenticated;
+
+-- Cuando Calidad CIERRA (o anula) un reclamo que vino de Atención al cliente,
+-- el contacto se resuelve solo con lo que dictaminó Calidad.
+create or replace function public.contactos_reclamo_cerrado() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare txt text; quien text := coalesce(nullif(new.control_por, ''), nullif(new.controlo, ''), nullif(auth.jwt() ->> 'email', ''), 'Calidad');
+begin
+  if new.anulado_en is not null and old.anulado_en is null then
+    txt := 'Calidad anuló el reclamo Nº ' || new.numero || coalesce(': ' || nullif(new.motivo_anulacion, ''), '') || '.';
+  elsif new.estado like 'Cerrado%' and old.estado is distinct from new.estado then
+    txt := 'Calidad cerró el reclamo Nº ' || new.numero || ': ' || lower(substr(new.estado, 9)) ||
+      coalesce('. Desvío comprobado: ' || nullif(new.desvio_real, ''), '') || coalesce('. ' || nullif(new.observaciones, ''), '') || '.';
+  else
+    return new;
+  end if;
+  update comercial_contactos set estado = 'resuelto', resolucion = txt, resuelto_por = left(quien, 60) || ' (Calidad)',
+    notas = notas || jsonb_build_array(jsonb_build_object('en', now(), 'por', left(quien, 60), 'sector', 'Calidad', 'texto', txt, 'estado', 'resuelto'))
+  where reclamo_id = new.id and estado <> 'resuelto' and anulado_en is null;
+  return new;
+end $$;
+drop trigger if exists contactos_reclamo_cerrado on public.calidad_reclamos;
+create trigger contactos_reclamo_cerrado after update of estado, anulado_en on public.calidad_reclamos
+  for each row execute function public.contactos_reclamo_cerrado();
 
 -- Estado del reclamo en Calidad para los contactos (quien carga contactos
 -- puede no ver Calidad): número y estado.

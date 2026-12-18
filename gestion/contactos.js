@@ -279,11 +279,13 @@
       if (!fila) { msg.textContent = ''; return; }
       var txt = '✓ Contacto #' + (fila.numero || '') + ' guardado (' + t.l.toLowerCase() + (fila.estado !== 'resuelto' ? ', queda pendiente' : '') + ').';
       var sigue = esProd ? aCalidad(fila, { producto: $('ct-prod').value, reclamo: motivo === PROD_OTRO || motivo === MOTIVO_PRODUCTO ? '' : motivo, lote: $('ct-lote').value, cantidad: $('ct-cant').value })
-        .then(function (j) { txt += ' Pasó a Calidad como reclamo Nº ' + j.numero + '.'; })
+        .then(function (j) { txt += ' Pasó a Calidad como reclamo Nº ' + j.numero + ': queda en curso y se cierra solo cuando Calidad lo cierre.'; })
         .catch(function (e) { txt += ' ⚠ No pasó a Calidad (' + (e.message || e) + '): abrilo y tocá "Pasar a Calidad".'; })
         : Promise.resolve();
       return sigue.then(function () {
-        return fila.estado !== 'resuelto' && fila.derivado_a ? avisar(fila).then(function (a) { if (a) txt += ' ' + a; }) : null;
+        // los reclamos que pasaron a Calidad no se avisan: Calidad los trabaja en su módulo y al cerrarlos se resuelve el contacto
+        var enCalidad = (S.filas.find(function (x) { return x.id === fila.id; }) || fila).reclamo_id;
+        return fila.estado !== 'resuelto' && fila.derivado_a && !enCalidad ? avisar(fila).then(function (a) { if (a) txt += ' ' + a; }) : null;
       }).then(function () {
         limpiarCarga(); msg.className = 'ct-msg ok'; msg.textContent = txt; render();
         setTimeout(function () { if (msg.textContent === txt) msg.textContent = ''; }, 12000);
@@ -339,7 +341,7 @@
     if (anulado(c)) return '<span class="ct-est anul" title="' + esc('Anulado por ' + (c.anulado_por || '') + (c.motivo_anulacion ? ': ' + c.motivo_anulacion : '')) + '">Anulado</span>';
     if (c.estado === 'resuelto') return '<span class="ct-est ok">Resuelto</span>' + (tipoDe(c.tipo).pend && c.resuelto_en ? '<small class="ct-sub">en ' + txtDias(dias(c)) + '</small>' : '');
     var d = dias(c), cls = d >= 7 ? 'rojo' : d >= 2 ? 'amar' : '';
-    return '<span class="ct-est ' + (c.estado === 'en_curso' ? 'curso' : 'pend') + '">' + ESTADOS[c.estado] + '</span><small class="ct-sub ' + cls + '">hace ' + txtDias(d) + '</small>';
+    return '<span class="ct-est ' + (c.estado === 'en_curso' ? 'curso' : 'pend') + '">' + ESTADOS[c.estado] + (c.reclamo_id && c.estado === 'en_curso' ? ' · en Calidad' : '') + '</span><small class="ct-sub ' + cls + '">hace ' + txtDias(d) + '</small>';
   }
   function ultimaNota(c) {
     var n = Array.isArray(c.notas) && c.notas.length ? c.notas[c.notas.length - 1] : null;
@@ -494,7 +496,7 @@
         return '<div class="ct-aviso-l' + (a.ok ? '' : ' mal') + '">' + (a.ok ? '✉ ' : '⚠ ') + (a.tipo === 'recordatorio' ? 'Recordatorio' : 'Aviso') + ' a ' + esc(a.sector) + ' · ' + fFecha(a.creado) +
           (a.ok ? ' · ' + esc((a.para || []).join(', ')) : ' · no salió: ' + esc(a.error)) + '</div>';
       }).join('');
-      if (ed && c.estado !== 'resuelto' && c.derivado_a) h += '<button type="button" class="btn ct-reenviar" id="ctm-reenviar">✉ ' + (avisos.some(function (a) { return a.ok; }) ? 'Reenviar el aviso' : 'Avisar') + ' a ' + esc(c.derivado_a) + '</button>';
+      if (ed && c.estado !== 'resuelto' && c.derivado_a && !c.reclamo_id) h += '<button type="button" class="btn ct-reenviar" id="ctm-reenviar">✉ ' + (avisos.some(function (a) { return a.ok; }) ? 'Reenviar el aviso' : 'Avisar') + ' a ' + esc(c.derivado_a) + '</button>';
       el.innerHTML = h; el.hidden = !h;
       var b = $('ctm-reenviar');
       if (b) b.addEventListener('click', function () { b.disabled = true; avisar(c, true).then(function (t) { if (t) toast(t, 8000); seguimiento(c, ed); }); });
@@ -513,7 +515,7 @@
       detalle: String($('ctm-detalle').value || '').trim(), derivado_a: String($('ctm-derivar').value || '').trim(), resolucion: resol, estado: est,
     });
     $('ctm-save').disabled = true;
-    var cambioSector = o.derivado_a && o.derivado_a !== (c.derivado_a || '') && est !== 'resuelto';
+    var cambioSector = o.derivado_a && o.derivado_a !== (c.derivado_a || '') && est !== 'resuelto' && !c.reclamo_id;
     guardar(o).then(function (f) {
       $('ctm-save').disabled = false;
       if (!f) return;
