@@ -19,11 +19,27 @@
   // Productos de Dispenser FC (código → grupo). Las descripciones son las de productos.js.
   var DFC = { '32': 'venta', '36': 'repuestos', '63': 'repuestos', '37': 'servicios' };
   var LLAMADAS = [
-    { k: 'll_dp', l: 'DP' }, { k: 'll_rs', l: 'RS' }, { k: 'll_bp', l: 'BP' }, { k: 'll_npr', l: 'NPR' },
+    { k: 'll_dp', l: 'DP', t: 'Disconformidad producto' }, { k: 'll_rs', l: 'RS', t: 'Reclamo servicio' }, { k: 'll_bp', l: 'BP', t: 'Bidón pinchado' }, { k: 'll_npr', l: 'NPR', t: 'No pasó repartidor' },
     { k: 'll_pp_llamada', l: 'PP llamada', t: 'Pedidos por llamada' }, { k: 'll_pp_redes', l: 'PP redes', t: 'Pedidos por redes sociales' },
     { k: 'll_pp_email', l: 'PP email', t: 'Pedidos por email' }, { k: 'll_pp_wpp', l: 'PP WhatsApp', t: 'Pedidos por WhatsApp' },
   ];
-  var S = { filas: [], error: '', ctx: null, serv: {} };   // serv: pedidos de servicio técnico por mes ('2026-11') según el registro de contactos
+  var S = { filas: [], error: '', ctx: null, serv: {}, llam: {} };   // del registro de contactos, por mes ('2026-11'): serv = pedidos de servicio técnico; llam = llamadas del sistema
+  var CANAL_PP = { llamada: 'll_pp_llamada', redes: 'll_pp_redes', email: 'll_pp_email', whatsapp: 'll_pp_wpp' };
+  // Un contacto del registro, en los códigos del sistema de ventas:
+  // NPR no pasó repartidor · BP bidón pinchado · DP disconformidad producto
+  // (los reclamos que pasaron a Calidad) · RS el resto de los reclamos ·
+  // PP pedidos según el canal.
+  function codigoLlamada(c) {
+    if (c.tipo === 'reclamo') {
+      var m = String(c.motivo || '').toLowerCase();
+      if (/no pas[oó] (el )?repartidor/.test(m)) return 'll_npr';
+      if (/pinchad/.test(m)) return 'll_bp';
+      if (c.reclamo_id) return 'll_dp';
+      return 'll_rs';
+    }
+    if (c.tipo === 'pedido') return CANAL_PP[c.canal] || '';
+    return '';
+  }
 
   function norm(t) { return String(t == null ? '' : t).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim(); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -129,12 +145,18 @@
       : '<div class="empty">Sin ventas de dispenser F/C en el período.</div>');
 
     // ---------- Llamadas del sistema ----------
-    var filasL = meses.map(function (i) { return { i: i, f: filaDe(ctx.anio, i + 1) }; })
-      .filter(function (x) { return x.f && LLAMADAS.some(function (c) { return x.f[c.k] != null; }); });
+    // si el mes tiene contactos en el registro, salen de ahí; si no, de la carga manual
+    var fuentes = {};
+    var filasL = meses.map(function (i) {
+      var reg = S.llam[ctx.anio + '-' + String(i + 1).padStart(2, '0')];
+      if (reg) { fuentes.registro = 1; return { i: i, f: reg, registro: true }; }
+      return { i: i, f: filaDe(ctx.anio, i + 1) };
+    }).filter(function (x) { return x.f && LLAMADAS.some(function (c) { return x.f[c.k] != null; }); });
+    filasL.forEach(function (x) { if (!x.registro) fuentes.manual = 1; });
     var tot = {}, totG = 0, maxL = 0;
     LLAMADAS.forEach(function (c) { tot[c.k] = 0; });
     filasL.forEach(function (x) { var s = 0; LLAMADAS.forEach(function (c) { tot[c.k] += n(x.f[c.k]); s += n(x.f[c.k]); }); x.total = s; totG += s; maxL = Math.max(maxL, s); });
-    $('atLlamSub').textContent = periodo + ' · toda la compañía · carga manual';
+    $('atLlamSub').textContent = periodo + ' · toda la compañía · ' + (fuentes.registro && fuentes.manual ? 'registro de contactos y carga manual' : fuentes.registro ? 'del registro de contactos' : 'carga manual');
     var ult = filasL[filasL.length - 1], prom = filasL.length ? totG / filasL.length : 0;
     lE.innerHTML = faltaTabla + (filasL.length
       ? '<div class="tiles at-tiles">' +
@@ -145,10 +167,12 @@
         '</div><div class="scrollx"><table class="at-tab"><thead><tr><th>Mes</th>' +
           LLAMADAS.map(function (c) { return '<th class="num"' + (c.t ? ' title="' + esc(c.t) + '"' : '') + '>' + esc(c.l) + '</th>'; }).join('') + '<th class="num">Total</th></tr></thead><tbody>' +
         filasL.map(function (x) {
-          return '<tr><td>' + MESES[x.i] + '</td>' + LLAMADAS.map(function (c) { return '<td class="num">' + (x.f[c.k] == null ? '—' : ent(x.f[c.k])) + '</td>'; }).join('') +
+          return '<tr><td>' + MESES[x.i] + (x.registro ? ' <span class="at-orig at-reg" title="Contado del registro de contactos">registro</span>' : '') + '</td>' + LLAMADAS.map(function (c) { return '<td class="num">' + (x.f[c.k] == null ? '—' : ent(x.f[c.k])) + '</td>'; }).join('') +
             '<td class="num"><div class="cbar">' + barra(x.total, maxL, 'var(--sky)') + '<b>' + ent(x.total) + '</b></div></td></tr>';
         }).join('') +
-        '</tbody><tfoot><tr><td>Total</td>' + LLAMADAS.map(function (c) { return '<td class="num">' + ent(tot[c.k]) + '</td>'; }).join('') + '<td class="num">' + ent(totG) + '</td></tr></tfoot></table></div>'
+        '</tbody><tfoot><tr><td>Total</td>' + LLAMADAS.map(function (c) { return '<td class="num">' + ent(tot[c.k]) + '</td>'; }).join('') + '<td class="num">' + ent(totG) + '</td></tr></tfoot></table></div>' +
+        '<div class="muted at-ref">' + LLAMADAS.slice(0, 4).map(function (c) { return '<b>' + c.l + '</b> ' + c.t.toLowerCase(); }).join(' · ') + ' · <b>PP</b> pedidos por cada canal.' +
+          (fuentes.registro ? ' Los meses con <i>registro</i> salen solos del Registro de contactos.' : '') + '</div>'
       : '<div class="empty">Todavía no hay llamadas cargadas para el período. Tocá <b>✎ Cargar mes</b>.</div>');
   }
 
@@ -171,16 +195,22 @@
   // Servicio técnico del registro de contactos, por mes (si la tabla existe y el perfil la puede ver)
   function contarServicios(ctx) {
     var desde = (new Date().getFullYear() - 2) + '-01-01';
-    return ctx.sbFetch(ctx.url + '/rest/v1/comercial_contactos?select=fecha&tipo=eq.servicio&anulado_en=is.null&fecha=gte.' + desde + '&limit=20000', { headers: ctx.H() })
-      .then(function (r) { return r.ok ? r.json() : []; })
-      .then(function (l) {
-        S.serv = {};
-        (Array.isArray(l) ? l : []).forEach(function (c) {
+    var todas = [];
+    function pagina(off) {
+      return ctx.sbFetch(ctx.url + '/rest/v1/comercial_contactos?select=fecha,tipo,canal,motivo,reclamo_id&anulado_en=is.null&fecha=gte.' + desde + '&order=fecha,id&limit=1000&offset=' + off, { headers: ctx.H() })
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (l) { l = Array.isArray(l) ? l : []; todas = todas.concat(l); return l.length === 1000 ? pagina(off + 1000) : todas; });
+    }
+    return pagina(0).then(function (l) {
+        S.serv = {}; S.llam = {};
+        l.forEach(function (c) {
           var d = new Date(c.fecha); if (isNaN(d)) return;
           var k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-          S.serv[k] = (S.serv[k] || 0) + 1;
+          if (c.tipo === 'servicio') S.serv[k] = (S.serv[k] || 0) + 1;
+          var e = S.llam[k] || (S.llam[k] = (function () { var o = {}; LLAMADAS.forEach(function (x) { o[x.k] = 0; }); return o; })());
+          var cod = codigoLlamada(c); if (cod) e[cod]++;
         });
-      }).catch(function () { S.serv = {}; });
+      }).catch(function () { S.serv = {}; S.llam = {}; });
   }
 
   // ---------- Carga manual de un mes ----------

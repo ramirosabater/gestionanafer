@@ -24,7 +24,7 @@ function atencionInicial() {
   ];
 }
 
-async function abrirTablero(page, { sinTabla = false } = {}) {
+async function abrirTablero(page, { sinTabla = false, contactos = [] } = {}) {
   const atencion = atencionInicial(), posts = [];
   const errores = await abrirGestion(page, baseDePrueba(), { email: "admin@anafer.test", ruta: "/comercial-dashboard.html" });
   const json = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -34,6 +34,7 @@ async function abrirTablero(page, { sinTabla = false } = {}) {
     if (tabla === "comercial_producto_mensual") return json(r, off ? [] : PROD);
     if (tabla === "comercial_altas_bajas") return json(r, []);
     if (tabla === "top_clientes") return json(r, []);
+    if (tabla === "comercial_contactos") return json(r, off ? [] : contactos);
     if (tabla === "comercial_atencion_mes") {
       if (sinTabla) return json(r, { code: "PGRST205", message: "Could not find the table 'public.comercial_atencion_mes' in the schema cache" }, 404);
       if (r.request().method() === "POST") {
@@ -119,5 +120,27 @@ test("si falta crear la tabla en Supabase, lo dice y el resto del tablero sigue 
   await expect(page.locator("#atLlam")).toContainText("comercial-atencion.sql");
   await expect(page.locator("#atDisp tbody tr")).toHaveCount(2);   // oct y nov de la facturación igual se ven
   await expect(page.locator("#kpis .kpi").first()).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test("Llamadas del sistema: los meses con registro de contactos salen solos (DP, RS, BP, NPR, PP)", async ({ page }) => {
+  const c = (dia, x) => ({ fecha: "2026-11-" + dia + "T13:00:00Z", ...x });
+  const { errores } = await abrirTablero(page, { contactos: [
+    c("03", { tipo: "reclamo", motivo: "No pasó el repartidor" }), c("04", { tipo: "reclamo", motivo: "Pinchado", reclamo_id: "r1" }),
+    c("05", { tipo: "reclamo", motivo: "MG: cloro", reclamo_id: "r2" }), c("05", { tipo: "reclamo", motivo: "EE: insecto", reclamo_id: "r3" }),
+    c("06", { tipo: "reclamo", motivo: "Demora en la entrega" }), c("06", { tipo: "pedido", canal: "whatsapp" }), c("07", { tipo: "pedido", canal: "llamada" }),
+    c("08", { tipo: "consulta", canal: "llamada" }), c("09", { tipo: "servicio", canal: "llamada" }),
+  ] });
+  const llam = page.locator("#atLlam");
+  const nov = llam.locator("tbody tr").nth(2);
+  await expect(nov).toContainText("registro");
+  // DP RS BP NPR PPllamada PPredes PPemail PPwpp Total
+  await expect(nov.locator("td")).toHaveText([/Nov/, "2", "1", "1", "1", "1", "0", "0", "1", "7"]);
+  await expect(llam.locator("tbody tr").nth(0)).not.toContainText("registro");   // enero: carga manual
+  await expect(page.locator("#atLlamSub")).toContainText("registro de contactos y carga manual");
+  await expect(llam.locator(".at-ref")).toContainText("DP disconformidad producto · RS reclamo servicio · BP bidón pinchado · NPR no pasó repartidor");
+  await expect(llam.locator("thead th").nth(1)).toHaveAttribute("title", "Disconformidad producto");
+  // pedidos de servicio técnico de noviembre: del registro
+  await expect(page.locator("#atDisp tbody tr").nth(2).locator("td").nth(5)).toContainText("1");
   expect(errores).toEqual([]);
 });

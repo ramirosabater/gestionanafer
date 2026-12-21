@@ -85,7 +85,7 @@ test("carga rápida: pedido y reclamo de producto que pasa a Calidad; historial 
   await page.click("#ct-guardar");
   await expect(page.locator("#ct-msg")).toContainText("Elegí el motivo");
   // los motivos del producto son los de Calidad
-  await expect(page.locator('#ct-motivo optgroup[label^="Del producto"] option')).toHaveText(["MG: cloro", "EE: insecto", "Otro problema del producto"]);
+  await expect(page.locator('#ct-motivo optgroup[label^="Del producto (DP"] option')).toHaveText(["MG: cloro", "EE: insecto", "Otro problema del producto"]);
   await page.selectOption("#ct-motivo", "No pasó el repartidor");
   await expect(page.locator("#ct-derivar")).toHaveValue("Reparto");
   await expect(page.locator("#ct-producto-box")).toBeHidden();

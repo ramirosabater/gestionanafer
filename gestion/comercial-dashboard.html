@@ -140,6 +140,7 @@
   .at-tab tfoot td{font-weight:800;border-top:1px solid var(--line);border-bottom:none}
   .at-bar{display:inline-block;width:54px;height:6px;border-radius:3px;background:var(--track);overflow:hidden;vertical-align:middle}
   .at-bar i{display:block;height:100%;border-radius:3px}
+  .at-ref{margin-top:8px;font-size:11.5px;line-height:1.5}
   .at-orig.at-reg{color:#0e7490;background:#cffafe}
   .at-orig{font-size:10px;font-weight:700;color:#b45309;background:#fef3c7;border-radius:6px;padding:1px 6px;margin-left:4px}
   .ovl2{position:fixed;inset:0;background:rgba(20,30,50,.45);display:none;align-items:flex-start;justify-content:center;z-index:150;padding:30px 14px;overflow:auto}
@@ -306,7 +307,7 @@
 <div class="ovl2" id="atOverlay" role="dialog" aria-modal="true" aria-labelledby="atTitulo">
   <div class="modal">
     <h3 id="atTitulo">Atención al cliente · Cargar mes</h3>
-    <div class="sub">Llamadas del sistema y pedidos de servicio técnico. Lo que dejes vacío queda sin dato. Dispenser FC no se carga: sale de la facturación.</div>
+    <div class="sub">Para los meses que no están en el Registro de contactos (Comercial › Atención al cliente): desde que se usa el registro, las llamadas y los pedidos de servicio técnico salen solos. Lo que dejes vacío queda sin dato. Dispenser FC no se carga: sale de la facturación.</div>
     <div class="field"><label for="atMes">Mes</label><select id="atMes"></select></div>
     <div class="at-campos" id="atCampos"></div>
     <div class="at-tot">Total de llamadas del mes: <b id="atTotal">0</b></div>

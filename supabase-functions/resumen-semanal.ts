@@ -168,6 +168,18 @@ function muEvaluar(p: { t: string; min?: number | null; max?: number | null }, v
 // Atención al cliente: llamadas del sistema y productos de Dispenser FC
 // (mismos códigos que gestion/comercial-atencion.js).
 const LLAMADAS_AT = ['ll_dp', 'll_rs', 'll_bp', 'll_npr', 'll_pp_llamada', 'll_pp_redes', 'll_pp_email', 'll_pp_wpp'];
+// Un contacto del registro en los códigos del sistema (igual que gestion/comercial-atencion.js):
+// NPR no pasó repartidor · BP bidón pinchado · DP disconformidad producto (pasó a Calidad) · RS reclamo servicio · PP pedidos por canal
+const CANAL_PP: Record<string, string> = { llamada: 'll_pp_llamada', redes: 'll_pp_redes', email: 'll_pp_email', whatsapp: 'll_pp_wpp' };
+export function codigoLlamada(c: Fila): string {
+  if (c.tipo === 'reclamo') {
+    const m = String(c.motivo || '').toLowerCase();
+    if (/no pas[oó] (el )?repartidor/.test(m)) return 'll_npr';
+    if (/pinchad/.test(m)) return 'll_bp';
+    return c.reclamo_id ? 'll_dp' : 'll_rs';
+  }
+  return c.tipo === 'pedido' ? (CANAL_PP[c.canal] || '') : '';
+}
 const DFC_NOMBRES: Record<string, string> = { 'VENTA MAQUINA FRIO CALOR': '32', 'VDFC': '32', 'CANILLAS DE DISPENSER': '36', 'CDISP': '36', 'REPUESTOS MAQ F C': '63', 'REPMFC': '63', 'SERVICIO TECNICO SANEO DE DISPENSER': '37' };
 export function codigoDFC(clave: unknown, producto: unknown): string {
   const c = String(clave ?? '').trim().replace(/^0+(?=\d)/, '');
@@ -356,12 +368,21 @@ export function calcular(D: Datos, hoy: string): Modulo[] {
       if (!conFact.has(k) && !dfc[k] && (f.dfc_venta != null || f.dfc_total != null)) dfc[k] = { venta: n(f.dfc_venta), total: n(f.dfc_total) };
     });
     const llam = (f: Fila) => LLAMADAS_AT.reduce((t, c) => t + n(f[c]), 0);
-    const conLlam = at.filter((f) => LLAMADAS_AT.some((c) => f[c] != null));
-    const ymDfc = Object.keys(dfc).filter((k) => k < ymAct).sort().pop();
-    const ymLl = conLlam.map((f) => String(f.periodo).slice(0, 7)).filter((k) => k < ymAct).sort().pop();
-    // Registro de contactos: últimos 7 días (hasta ayer) y pendientes
     const ctos = (D.comercial_contactos || []).filter((c) => !c.anulado_en);
     const fAR = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+    // Llamadas del sistema por mes: del registro de contactos si ese mes tiene; si no, la carga manual
+    const llPorMes: Record<string, Fila> = {};
+    at.filter((f) => LLAMADAS_AT.some((c) => f[c] != null)).forEach((f) => { llPorMes[String(f.periodo).slice(0, 7)] = f; });
+    const delRegistro: Record<string, Fila> = {};
+    ctos.forEach((c) => {
+      const k = fAR(c.fecha).slice(0, 7);
+      const e = delRegistro[k] || (delRegistro[k] = Object.fromEntries(LLAMADAS_AT.map((x) => [x, 0])));
+      const cod = codigoLlamada(c); if (cod) e[cod]++;
+    });
+    Object.assign(llPorMes, delRegistro);
+    const ymDfc = Object.keys(dfc).filter((k) => k < ymAct).sort().pop();
+    const ymLl = Object.keys(llPorMes).filter((k) => k < ymAct).sort().pop();
+    // Registro de contactos: últimos 7 días (hasta ayer) y pendientes
     const haceDias = (n0: number) => { const x = new Date(hoy + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - n0); return x.toISOString().slice(0, 10); };
     const sem = ctos.filter((c) => { const f = fAR(c.fecha); return f >= haceDias(7) && f < hoy; });
     const sem4 = ctos.filter((c) => { const f = fAR(c.fecha); return f >= haceDias(35) && f < haceDias(7); });
@@ -391,9 +412,8 @@ export function calcular(D: Datos, hoy: string): Modulo[] {
         lecturas.push(...leerSerie({ nombre: 'La facturación de dispenser F/C', serie: st, subirEsBueno: true, fmt: fmtPlata, mesEnCurso: false, hoy }).filter((x) => x.tono !== 'info'));
       }
       if (ymLl) {
-        const porMes: Record<string, number> = {}; conLlam.forEach((f) => { porMes[String(f.periodo).slice(0, 7)] = llam(f); });
-        const sl = mesesHasta(ymLl, 24).map((k) => ({ ym: k, v: porMes[k] || 0 }));
-        const f = conLlam.find((x) => String(x.periodo).slice(0, 7) === ymLl)!, tot = llam(f);
+        const sl = mesesHasta(ymLl, 24).map((k) => ({ ym: k, v: llPorMes[k] ? llam(llPorMes[k]) : 0 }));
+        const f = llPorMes[ymLl], tot = llam(f);
         const v = variacion(tot, promedio(sl.slice(-7, -1).map((x) => x.v)), null);
         tarjetas.push({ label: 'Llamadas del sistema en ' + MES_LARGO[Number(ymLl.slice(5, 7)) - 1], valor: fmtN(tot), sub: v.txt, tono: 'info' });
         if (tot) tarjetas.push({ label: 'Pedidos por WhatsApp', valor: fmtPct(n(f.ll_pp_wpp) / tot), sub: fmtN(n(f.ll_pp_wpp)) + ' de ' + fmtN(tot) + ' llamadas', tono: 'info' });
@@ -562,7 +582,7 @@ export async function leerDatos(sb: any): Promise<Datos> {
     todas(sb, 'fichajes', 'id,legajo,tipo,estado,autorizado,timestamp', (q) => q.gte('timestamp', hace13.toISOString()).order('timestamp').order('id')),
     todas(sb, 'comercial_atencion_mes', '*'),
     todas(sb, 'comercial_producto_mensual', 'anio,mes,producto,producto_clave,real_qty,real_monto', (q) => q.gte('anio', new Date().getFullYear() - 2).gt('real_qty', 0)),
-    todas(sb, 'comercial_contactos', 'id,fecha,tipo,estado,anulado_en', (q) => q.or('fecha.gte.' + new Date(Date.now() - 40 * 864e5).toISOString() + ',estado.neq.resuelto').order('fecha').order('id')),
+    todas(sb, 'comercial_contactos', 'id,fecha,tipo,canal,motivo,reclamo_id,estado,anulado_en', (q) => q.or('fecha.gte.' + new Date(Date.now() - 400 * 864e5).toISOString() + ',estado.neq.resuelto').order('fecha').order('id')),
   ]);
   return { trips, visits, trucks, facturas, ordenes_pago, cuentas, movimientos, calidad_reclamos, calidad_pac, calidad_muestreo, calidad_listas_muestreo, comercial_mensual, empleados, fichajes, comercial_atencion_mes, comercial_producto_mensual, comercial_contactos };
 }

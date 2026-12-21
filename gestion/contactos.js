@@ -245,7 +245,7 @@
     var ops = function (l) { return l.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join(''); };
     var cal = t.id === 'reclamo' ? ((S.listas && S.listas.reclamos) || RECL_DEF).concat([PROD_OTRO]) : [];
     mot.innerHTML = '<option value="">' + (t.id === 'pedido' ? '— (opcional)' : '— elegí —') + '</option>' +
-      (cal.length ? '<optgroup label="Del servicio">' + ops(t.motivos) + '</optgroup><optgroup label="Del producto · pasa a Calidad">' + ops(cal) + '</optgroup>' : ops(t.motivos)) +
+      (cal.length ? '<optgroup label="Reclamo servicio (RS) · No pasó repartidor (NPR)">' + ops(t.motivos) + '</optgroup><optgroup label="Del producto (DP · BP pinchado) · pasa a Calidad">' + ops(cal) + '</optgroup>' : ops(t.motivos)) +
       '<option value="__otro">Otro…</option>';
     mot.value = t.motivos.indexOf(prev) >= 0 || cal.indexOf(prev) >= 0 ? prev : '';
     $('ct-motivo-f').hidden = !t.motivos.length;
