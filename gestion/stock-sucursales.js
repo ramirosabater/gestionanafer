@@ -93,7 +93,7 @@
     }
     return pagina(0).then(function (l) { S.filas = l; S.clave = clave; }).catch(function (e) { S.error = 'No se pudo leer el stock: ' + ((e && e.message) || ''); });
   }
-  function recargar() { return cargarBase(true).then(function () { return cargarFilas(true); }).then(render); }
+  function recargar() { S.abajo = ''; return cargarBase(true).then(function () { return cargarFilas(true); }).then(render); }
 
   // ---------------- Pantalla ----------------
   function filtradas() {
@@ -171,6 +171,8 @@
     $('stk-tabla').innerHTML = '<thead>' + actual + head + '</thead><tbody>' + (cuerpo || '<tr><td colspan="' + (cols.length + 4) + '" class="stk-vacio">' + (S.clave ? 'No hay movimientos en este mes.' : 'Cargando…') + '</td></tr>') + nueva + '</tbody>' + (pie ? '<tfoot>' + pie + '</tfoot>' : '');
     $('stk-carga-pie').hidden = !nueva;
     if (nueva) tipoNuevo();
+    // Al abrir una sucursal o un mes, mostrar lo último (y el renglón para cargar), no el principio del mes
+    if (S.clave && S.abajo !== S.clave) { S.abajo = S.clave; var w = $('stk-tabla').parentNode; w.scrollTop = w.scrollHeight; }
   }
   function llenarFiltros() {
     var suc = $('stk-f-suc'), con = $('stk-f-con');

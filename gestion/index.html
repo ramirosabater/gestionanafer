@@ -1175,7 +1175,13 @@
   .stk-table td, .stk-table th{ font-size:12.5px; padding:6px 7px; white-space:nowrap; }
   .stk-table td.num, .stk-table th.num{ text-align:right; font-variant-numeric:tabular-nums; }
   .stk-table tbody tr{ cursor:pointer; }
-  .stk-wrap{ overflow-x:auto; }
+  .stk-wrap{ overflow:auto; max-height:calc(100vh - 150px); }
+  /* STOCK ACTUAL y encabezados quedan fijos arriba al bajar */
+  .stk-table thead{ position:sticky; top:0; z-index:4; box-shadow:0 2px 4px rgba(15,23,42,.08); }
+  .stk-table thead th, .stk-table thead td{ top:auto; }
+  .stk-table thead th.sticky, .stk-table thead td.sticky, .stk-table thead th.sticky2, .stk-table thead td.sticky2{ z-index:5; }
+  .stk-table tfoot{ position:sticky; bottom:0; z-index:3; }
+  .stk-table tfoot td{ background:var(--surface-2); }
   .stk-table th.sticky, .stk-table td.sticky{ position:sticky; left:0; background:var(--surface); z-index:1; min-width:132px; width:132px; box-sizing:border-box; }
   .stk-table th.sticky2, .stk-table td.sticky2{ position:sticky; left:132px; background:var(--surface); z-index:1; min-width:150px; max-width:220px; white-space:normal; }
   .stk-table tr.stk-actual td{ background:#e0f2fe; font-weight:800; color:#075985; }

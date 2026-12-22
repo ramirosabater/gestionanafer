@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sbRpc } from "../lib/supabase.js";
 
 // Stock de la sucursal (RO-1901) desde el fichaje (legajo + PIN).
@@ -35,6 +35,10 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
   const [d, setD] = useState(nuevo);
   const [enviando, setEnviando] = useState(false);
   const [msg, setMsg] = useState(null);
+  // Al abrir (y después de guardar) se ve lo último y el renglón para cargar, no el principio
+  const planilla = useRef(null);
+  const cantCargas = (P.cargas || []).length;
+  useEffect(() => { const w = planilla.current; if (w) w.scrollTop = w.scrollHeight; }, [cantCargas]);
   const set = (k) => (v) => setD((x) => ({ ...x, [k]: v }));
   const ayer = ayerDe(P.hoy);
   const abierto = (f) => f === P.hoy || (f === ayer && P.ayer_abierto);
@@ -100,9 +104,9 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
         </div>
         <p className="px-4 text-[12px] text-[#5c6b78] mb-2">Igual que la planilla: cada renglón es un movimiento. <b className="text-[#15803d]">+ entra</b>, <b className="text-[#b91c1c]">− sale</b>. Cargá el renglón amarillo de abajo y tocá <b>Guardar</b>. Deslizá a los costados para ver todos los productos.</p>
 
-        <div className="overflow-x-auto border-y border-[#e3e8ed]" data-stock-planilla>
+        <div ref={planilla} className="overflow-auto max-h-[calc(100vh-230px)] border-y border-[#e3e8ed]" data-stock-planilla>
           <table className="border-collapse min-w-full">
-            <thead>
+            <thead className="sticky top-0 z-30 shadow-[0_2px_4px_rgba(15,23,42,.08)]">
               <tr className="bg-[#e0f2fe]">
                 <td className={`${tdIzq} bg-[#e0f2fe]`} style={f1}></td>
                 <td className={`${tdIzq} bg-[#e0f2fe] font-extrabold text-[#075985]`} style={f2}>STOCK ACTUAL</td>
