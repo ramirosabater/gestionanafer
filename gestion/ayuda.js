@@ -33,7 +33,8 @@
         { t: "Para dar de alta a alguien: <b>⚙ → Acceso → Usuarios y permisos → + Nuevo usuario</b>. Ponés email, nombre, perfil y una contraseña inicial (o <b>Generar</b>), y ya puede entrar. No hace falta entrar a Supabase." },
         { t: "Si a una persona le hace falta algo distinto de su perfil (por ejemplo, que además vea Tesorería), abrila en Usuarios y tocá el nivel que necesita: queda como <b>excepción</b> solo para ella, resaltada. Los <b>Perfiles</b> se arman en la otra pestaña, para todos los que comparten el mismo puesto." },
         { t: "Mientras trabajás, a veces aparezco solo con una <b>sugerencia</b>: un viaje que se repite, una factura que no llegó o que parece repetida, cómo le pagás siempre a un proveedor. Me acuerdo de lo que me contestás: si me decís <b>No me lo preguntes más</b>, no insisto." },
-        { t: "En la pantalla de ingreso hay dos accesos para empleados, con su legajo y PIN: <b>Fichá acá</b> y <b>Reclamos y acciones de mejora</b> (para los que Calidad habilitó)." },
+        { t: "En la pantalla de ingreso hay tres accesos para empleados, con su legajo y PIN: <b>Fichá acá</b>, <b>Reclamos y acciones de mejora</b> (para los que Calidad habilitó) y <b>📦 Cargar el stock de la sucursal</b> (para los empleados de sucursal)." },
+        { t: "Todos los viernes a las 9 llega por mail el <b>resumen semanal</b> de cada área. A quién le llega y qué módulos incluye se elige en <b>⚙ → Acceso → 📧 Resumen semanal</b>, donde también podés mandarlo de prueba.", foco: "#settings-btn" },
         { t: "Y <b>Salir</b> cierra tu sesión y te lleva a la pantalla de ingreso, estés donde estés (también en Comercial y en el panel de RR.HH.). ¡Cuando entres a un área, tocame de nuevo y te muestro sus circuitos!", foco: "#logout-btn" },
       ] },
     ],
@@ -94,6 +95,12 @@
         { t: "Si el proveedor tiene tildado <b>📦 Carga artículos</b>, aparece el bloque de artículos: elegís cada artículo, la cantidad y el precio sin IVA (te propongo el último pagado). Si no existe, lo creás ahí mismo. Va aparte de la imputación." },
         { t: "También podés <b>📄 Leer desde archivo</b> el PDF o la foto: completa los datos y vos los revisás antes de guardar." },
         { t: "Los <b>archivos adjuntos</b> se guardan en la unidad compartida <b>Gestión Anafer</b> de Google Drive, en Administración › Facturas › proveedor. Se abren desde acá, según tu perfil; si quitás uno, queda 30 días en la papelera de la unidad." },
+      ] },
+      { titulo: "Crear centros de costo", pasos: [
+        { t: "Los centros de costo se arman en <b>⚙ → Compras → Centros de costo</b>. Están en árbol: un <b>área principal</b> (en negrita, como Ventas) y adentro los centros a los que se imputa (Insumos, Servicios…).", foco: "#settings-btn" },
+        { t: "Para un área nueva: <b>+ Nuevo centro de costo</b>, en <b>Depende de</b> dejá “Ninguno (área principal)”, ponele el nombre y guardá. Al área en sí no se le imputa: solo a lo que tenga adentro." },
+        { t: "Después, otra vez <b>+ Nuevo centro de costo</b>: en <b>Depende de</b> elegí el área, poné el nombre (por ejemplo <b>Insumos</b>), dejá tildado <b>Activo</b> y guardá. Repetí con <b>Servicios</b> u otros. En la lista quedan marcados “Se imputa”." },
+        { t: "Si al imputar hace falta saber el camión o la sucursal, elegilo en <b>Al imputar, pedir</b>; o ligalo a uno fijo en <b>Ligado a</b>. Un centro con facturas no se borra: se desactiva destildando Activo." },
       ] },
       { titulo: "Débitos internos y combustible", pasos: [
         { t: "Lo que se paga <b>sin factura y sin impuestos</b> se carga como <b>débito interno</b>: en <b>+ Nueva factura</b> elegí arriba “Débito interno”.", ir: ["#tab-pagos", '#subtabs-pagos .stabbtn[data-sub="facturas"]'], foco: "#new-factura-btn" },
@@ -250,7 +257,7 @@
         { t: "<b>📄 Cargar facturación del mes</b>: subís el archivo Facturación_&lt;Mes&gt;_&lt;Año&gt; del sistema.", foco: "#factImport" },
         { t: "<b>📊 Cargar presupuesto</b>: la planilla de cumplimiento con las filas PRESUPUESTADO del año.", foco: "#presuImport" },
         { t: "Las altas y bajas de clientes y la lista de clientes se importan desde el botón de su propio cuadro.", foco: "#abImport" },
-        { t: "Las <b>llamadas del sistema</b> y los <b>pedidos de servicio técnico</b> se cargan a mano con <b>✎ Cargar mes</b>, en Atención al cliente. Si el mes ya estaba cargado, se corrige.", foco: "#atCargar" },
+        { t: "Las <b>llamadas del sistema</b> (DP, RS, BP, NPR y pedidos por canal) salen solas del <b>registro de contactos</b> de Atención al cliente: los meses que tienen contactos cargados muestran la marca “registro”. Para los meses anteriores se cargan a mano con <b>✎ Cargar mes</b>; si el mes ya estaba cargado, se corrige.", foco: "#atCargar" },
       ] },
     ],
     rrhh: [
@@ -278,6 +285,7 @@
         { t: "La primera vez conviene que agreguen la página a la pantalla de inicio. Si cambian de celular, aparece como dispositivo nuevo en <b>Reportes y control → Dispositivos</b>.", foco: { texto: "Reportes y control" } },
         { t: "Los que trabajan en un escritorio pueden fichar <b>desde su computadora</b>, sin GPS: en la ficha del empleado elegís “Ficha con: Su computadora”. La primera vez que ficha desde una PC queda pendiente y la aprobás en <b>Dispositivos → Computadoras para fichar</b>. Desde otra PC no puede fichar." },
         { t: "Desde el fichaje el empleado también ve su historial, pide <b>vacaciones y ausencias</b> y, si Calidad lo habilitó, carga reclamos, el muestreo diario o completa sus acciones de mejora." },
+        { t: "Los empleados de sucursal cargan además el <b>stock de su sucursal</b> (📦), en una pantalla igual a la planilla, y confirman con <b>Lo recibí</b> los envíos que les llegan de la planta. La sucursal sale sola del <b>local asignado</b> en su ficha; en Gestión › Logística › Stock de sucursales › 👥 Personal se puede cambiar." },
       ] },
       { titulo: "Horarios con horas extras propias", pasos: [
         { t: "En <b>Personal → Horarios</b> armás los horarios. Hay modelos como <b>Camioneros</b>: L a V de 8 a 16, de 16 a 21 al 50% y, si pasa las 21, todo desde las 16 al 100%; sábado de 8 a 12, de 12 a 13 al 50% y después al 100%.", foco: { texto: "Personal" } },
