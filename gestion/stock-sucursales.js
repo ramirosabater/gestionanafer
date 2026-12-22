@@ -65,7 +65,7 @@
     ]).then(function (rs) {
       var err = rs[0].error || rs[1].error;
       if (err) throw err;
-      (rs[0].data || []).forEach(function (l) { S.listas[l.id] = Array.isArray(l.valores) ? l.valores : []; });
+      (rs[0].data || []).forEach(function (l) { S.listas[l.id] = l.id === 'reposicion' ? (l.valores && typeof l.valores === 'object' && !Array.isArray(l.valores) ? l.valores : {}) : (Array.isArray(l.valores) ? l.valores : []); });
       var j = rs[1].data || {};
       S.saldos = j.ok ? (j.saldos || []) : [];
       S.hoy = {}; (rs[2].data || []).forEach(function (c) { S.hoy[c.sucursal] = (S.hoy[c.sucursal] || 0) + 1; });
@@ -113,6 +113,13 @@
     if (!$('view-stock') || $('view-stock').hidden) return;
     $('stk-aviso').hidden = !S.error; $('stk-aviso').textContent = S.error;
     ['stk-personal-btn', 'stk-listas-btn'].forEach(function (id) { $(id).style.display = puede() ? '' : 'none'; });
+    // Reposición: otra vista dentro de la misma pantalla (stock-reposicion.js)
+    var repo = F.vista === 'repo' && !!window.StockReposicion;
+    $('stk-repo-btn').textContent = repo ? '📋 Planilla' : '🚚 Reposición';
+    ['stk-fbar', 'stk-nota'].forEach(function (id) { $(id).style.display = repo ? 'none' : ''; });
+    $('stk-tabla').parentNode.style.display = repo ? 'none' : '';
+    $('stk-repo').hidden = !repo;
+    if (repo) { $('stk-carga-pie').hidden = true; window.StockReposicion.render(); llenarFiltros(); return; }
     llenarFiltros();
     var hoy = ahoraAR().fecha;
     $('stk-hoy').innerHTML = '<span class="stk-hoy-t">Hoy ' + fF(hoy) + ':</span> ' + (S.listas.sucursales || []).map(function (s) {
@@ -397,7 +404,12 @@
     $('stk-tabla').addEventListener('change', function (e) { if (e.target.id === 'stk-n-tipo') tipoNuevo(); if (e.target.id === 'stk-n-fecha') motivoNuevo(); });
     $('stk-tabla').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.closest('tr.stk-nueva')) { e.preventDefault(); guardarNuevo(); } });
     $('stk-n-guardar').addEventListener('click', guardarNuevo);
-    $('stk-csv').addEventListener('click', csv);
+    $('stk-csv').addEventListener('click', function () { if (F.vista === 'repo' && window.StockReposicion) window.StockReposicion.csv(); else csv(); });
+    $('stk-repo-btn').addEventListener('click', function () {
+      F.vista = F.vista === 'repo' ? '' : 'repo';
+      render();
+      if (F.vista === 'repo' && window.StockReposicion) window.StockReposicion.cargar().then(render);
+    });
     $('stkm-cancel').addEventListener('click', cerrar);
     $('stkm-save').addEventListener('click', guardarModal);
     $('stkm-anular').addEventListener('click', anular);
@@ -411,8 +423,8 @@
     $('stkl-cancel').addEventListener('click', function () { $('stkl-overlay').classList.remove('show'); });
     $('stkl-save').addEventListener('click', guardarListas);
   }
-  function mostrar() { render(); cargarBase().then(function () { return cargarFilas(); }).then(render); }
+  function mostrar() { render(); cargarBase().then(function () { return cargarFilas(); }).then(function () { return F.vista === 'repo' && window.StockReposicion ? window.StockReposicion.cargar() : null; }).then(render); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', armar); else armar();
-  window.StockSucursales = { mostrar: mostrar, recargar: recargar, _S: S, _F: F };
+  window.StockSucursales = { mostrar: mostrar, recargar: recargar, render: render, sucursales: sucursales, saldoDe: saldoDe, puede: puede, ahoraAR: ahoraAR, _S: S, _F: F };
   if ($('view-stock') && !$('view-stock').hidden) mostrar();
 })();

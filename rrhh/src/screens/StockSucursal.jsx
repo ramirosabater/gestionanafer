@@ -39,6 +39,33 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
   const planilla = useRef(null);
   const cantCargas = (P.cargas || []).length;
   useEffect(() => { const w = planilla.current; if (w) w.scrollTop = w.scrollHeight; }, [cantCargas]);
+
+  // Envíos de la planta en camino a esta sucursal: al recibirlos entran solos como "Remito de descarga"
+  const [envios, setEnvios] = useState([]);
+  const [recibiendo, setRecibiendo] = useState(null);   // { id, cant, obs }
+  const cargarEnvios = async () => {
+    try { const r = await sbRpc("stock_mis_envios", { p_legajo: empleado.legajo, p_pin: pin }); setEnvios(r && r.ok ? r.envios || [] : []); }
+    catch { setEnvios([]); }   // la base todavía no tiene los envíos
+  };
+  useEffect(() => { cargarEnvios(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const confirmarRecepcion = async () => {
+    const cant = {};
+    for (const k of Object.keys(recibiendo.cant)) {
+      const t = String(recibiendo.cant[k] ?? "").trim().replace(/\./g, "");
+      if (!t) continue;
+      if (!/^\d{1,6}$/.test(t)) return setMsg({ ok: false, texto: `Revisá ${k}: tiene que ser un número entero.` });
+      if (Number(t)) cant[k] = Number(t);
+    }
+    if (!Object.keys(cant).length) return setMsg({ ok: false, texto: "Poné lo que llegó." });
+    setEnviando(true);
+    try {
+      const r = await sbRpc("stock_envio_recibir", { p_legajo: empleado.legajo, p_pin: pin, p_id: recibiendo.id, p_cantidades: cant, p_obs: recibiendo.obs.trim() });
+      if (!r || !r.ok) return setMsg({ ok: false, texto: MOTIVOS[r?.motivo] || (r?.motivo === "ya_recibido" ? "Ese envío ya se recibió." : "No se pudo registrar la recepción.") });
+      setMsg({ ok: true, texto: "✓ Envío recibido: ya está en la planilla" + (r.diferencias ? " (quedó anotado que llegó distinto)." : ".") });
+      setRecibiendo(null); cargarEnvios(); onRefrescar();
+    } catch { setMsg({ ok: false, texto: "No se pudo conectar. Probá de nuevo." }); }
+    finally { setEnviando(false); }
+  };
   const set = (k) => (v) => setD((x) => ({ ...x, [k]: v }));
   const ayer = ayerDe(P.hoy);
   const abierto = (f) => f === P.hoy || (f === ayer && P.ayer_abierto);
@@ -103,6 +130,36 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
           <button onClick={onVolver} className="text-sm font-semibold text-[#223c7e]">← Volver</button>
         </div>
         <p className="px-4 text-[12px] text-[#5c6b78] mb-2">Igual que la planilla: cada renglón es un movimiento. <b className="text-[#15803d]">+ entra</b>, <b className="text-[#b91c1c]">− sale</b>. Cargá el renglón amarillo de abajo y tocá <b>Guardar</b>. Deslizá a los costados para ver todos los productos.</p>
+
+        {envios.map((e) => (
+          <div key={e.id} className="mx-4 mb-2 rounded-xl border border-[#fcd34d] bg-[#fffbeb] px-3 py-2.5" data-envio>
+            <div className="flex flex-wrap items-center gap-2 justify-between">
+              <p className="text-sm"><b>🚚 Envío Nº {e.numero}</b> del {fFecha(e.fecha)} en camino: <span className="text-[#5c6b78]">{Object.keys(e.cantidades || {}).map((k) => `${k} ${e.cantidades[k]}`).join(" · ")}</span></p>
+              {recibiendo?.id !== e.id && <button className="px-4 py-1.5 rounded-lg font-bold text-sm bg-[#15803d] text-white" data-envio-recibir
+                onClick={() => { setMsg(null); setRecibiendo({ id: e.id, cant: { ...e.cantidades }, obs: "" }); }}>Lo recibí</button>}
+            </div>
+            {recibiendo?.id === e.id && (
+              <div className="mt-2">
+                <p className="text-xs text-[#5c6b78] mb-1">Poné lo que llegó (viene completado con lo enviado). Si algo llegó distinto, cambialo y contá qué pasó.</p>
+                <div className="flex flex-wrap gap-2">
+                  {Object.keys(e.cantidades || {}).map((k) => (
+                    <label key={k} className="text-[11px] font-bold text-[#5c6b78] flex flex-col w-[70px]">{k}
+                      <input inputMode="numeric" value={recibiendo.cant[k] ?? ""} data-envio-prod={k}
+                        onChange={(ev) => setRecibiendo((x) => ({ ...x, cant: { ...x.cant, [k]: ev.target.value } }))}
+                        className="bg-white border border-[#cfd6dd] rounded px-1 py-1 text-[13px] font-semibold text-right" />
+                    </label>
+                  ))}
+                </div>
+                <input value={recibiendo.obs} onChange={(ev) => setRecibiendo((x) => ({ ...x, obs: ev.target.value }))} maxLength={1000} placeholder="Observaciones (opcional)"
+                  className="w-full mt-2 bg-white border border-[#cfd6dd] rounded-lg px-2.5 py-1.5 text-sm" data-envio-obs />
+                <div className="flex gap-3 mt-2 items-center">
+                  <button onClick={confirmarRecepcion} disabled={enviando} className="px-4 py-1.5 rounded-lg font-bold text-sm bg-[#223c7e] text-white disabled:opacity-60" data-envio-confirmar>Confirmar recepción</button>
+                  <button onClick={() => setRecibiendo(null)} className="text-sm text-[#5c6b78] underline">Cancelar</button>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
 
         <div ref={planilla} className="overflow-auto max-h-[calc(100vh-230px)] border-y border-[#e3e8ed]" data-stock-planilla>
           <table className="border-collapse min-w-full">

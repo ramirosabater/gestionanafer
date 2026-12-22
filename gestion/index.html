@@ -1195,6 +1195,23 @@
   .stk-carga-pie{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:8px 0; }
   .stk-carga-pie[hidden], #stk-n-motivo-l[hidden]{ display:none !important; }
   .stk-carga-pie input{ min-width:240px; }
+  /* Reposición */
+  #stk-repo[hidden]{ display:none !important; }
+  .rep-barra{ display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin:6px 0 12px; }
+  .rep-barra input.rep-dias{ width:64px; text-align:right; }
+  .rep-kpis{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .rep-kpi{ border:1px solid var(--border); border-radius:12px; padding:8px 14px; background:var(--surface); font-size:12px; color:var(--ink-2); }
+  .rep-kpi b{ display:block; font-size:20px; color:var(--ink); }
+  .rep-kpi.rojo b{ color:var(--danger); } .rep-kpi.amar b{ color:#b45309; }
+  .rep-table td, .rep-table th{ font-size:12.5px; padding:6px 8px; white-space:nowrap; }
+  .rep-table td.num, .rep-table th.num{ text-align:right; font-variant-numeric:tabular-nums; }
+  .rep-table tr.rep-suc td{ background:var(--surface-2); font-weight:700; padding-top:10px; }
+  .rep-table tr.rep-suc .btn{ margin-left:10px; padding:3px 10px; font-size:12px; }
+  .rep-table input.rep-man{ width:62px; text-align:right; font:inherit; border:1px solid var(--border); border-radius:6px; padding:3px 5px; }
+  .rep-est{ display:inline-block; font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; }
+  .rep-est.bajo{ background:#fee2e2; color:#b91c1c; } .rep-est.aten{ background:#fef3c7; color:#92400e; } .rep-est.ok{ background:#dcfce7; color:#15803d; }
+  .rep-viejo{ color:#b45309; font-weight:600; font-size:11.5px; }
+  .rep-env-acc .btn{ padding:3px 9px; font-size:12px; margin-right:4px; }
   body.tab-readonly table.day-table.stk-table tr.day-row{ pointer-events:auto; cursor:pointer; }
   .stk-table tr.anulada td{ opacity:.5; text-decoration:line-through; }
   .stk-table tfoot td{ font-weight:800; border-top:2px solid var(--border); }
@@ -2073,6 +2090,7 @@
     <div class="compras-section-head">
       <h3 id="stk-titulo">Stock general <span class="prov-count" id="stk-count"></span></h3>
       <div class="cal-acciones">
+        <button class="btn" id="stk-repo-btn" title="Qué hay que mandarle a cada sucursal y los envíos">🚚 Reposición</button>
         <button class="btn" id="stk-personal-btn" title="Qué empleados cargan el stock, de qué sucursal, y quién puede corregir días cerrados">👥 Personal</button>
         <button class="btn" id="stk-listas-btn" title="Productos, tipos de movimiento y sucursales">⚙ Listas</button>
         <button class="btn" id="stk-csv" title="Descargar lo que se ve">⬇ CSV</button>
@@ -2091,6 +2109,7 @@
       <button class="btn primary" id="stk-n-guardar">Guardar movimiento</button>
       <span class="ct-msg" id="stk-n-msg"></span>
     </div>
+    <div id="stk-repo" hidden></div>
     <div class="cq-nota" id="stk-nota">ⓘ Elegí una sucursal para ver su planilla. Hacé clic en una sucursal del stock general para abrirla.</div>
   </div>
 
@@ -3715,6 +3734,19 @@
   </div>
 </div>
 
+<div class="overlay" id="stke-overlay">
+  <div class="modal wide">
+    <h3 id="stke-title">Envío</h3>
+    <div class="sub" id="stke-sub"></div>
+    <div class="modal-scroll-body">
+      <div class="stk-grid" id="stke-grid"></div>
+      <div class="field"><label for="stke-obs">Observaciones</label><input type="text" id="stke-obs" maxlength="1000" placeholder="Opcional"></div>
+      <div class="ct-msg" id="stke-msg"></div>
+    </div>
+    <div class="modal-actions"><div class="left"><button class="btn" id="stke-cancel">Cancelar</button></div><button class="btn primary" id="stke-save">Crear envío</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="stkl-overlay">
   <div class="modal wide">
     <h3>Listas del stock</h3>
@@ -3877,6 +3909,7 @@
 <script src="resumen-semanal.js"></script>
 <script src="contactos.js"></script>
 <script src="stock-sucursales.js"></script>
+<script src="stock-reposicion.js"></script>
 <script src="compras-seguimiento.js"></script>
 <script src="tableros.js"></script>
 <script src="ayuda.js" defer></script>

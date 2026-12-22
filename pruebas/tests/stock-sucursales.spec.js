@@ -234,3 +234,69 @@ test("fichaje: con el link ?ir=stock y sin sucursal asignada, avisa y queda en e
   await expect(page.getByText("No cargás el stock de ninguna sucursal")).toBeVisible();
   await expect(page.locator("[data-btn-stock]")).toHaveCount(0);
 });
+
+test("Gestión: reposición con 3 días de venta, mínimo fijo, armar envío y recibirlo", async ({ page }) => {
+  const db = datos({
+    stock_listas: [{ id: "productos", valores: PRODUCTOS }, { id: "movimientos", valores: MOVS }, { id: "sucursales", valores: ["KM5", "KM8"] }, { id: "reposicion", valores: { dias: 3, manual: {} } }],
+    stock_envios: [{ id: "e1", numero: 7, sucursal: "KM8", fecha: HOY, cantidades: { DFC: 4 }, estado: "enviado", observaciones: "" }],
+  });
+  db.__rpc = { ...db.__rpc,
+    stock_saldos: { ok: true, saldos: [{ sucursal: "KM5", cantidades: { B20A: 10, S1500: 40, DFC: 1 }, ultima: HOY }, { sucursal: "KM8", cantidades: { B20A: 200 }, ultima: dias(-4) }] },
+    stock_consumo: { ok: true, consumo: [{ sucursal: "KM5", dias: 28, ultima: HOY, ventas: { B20A: 560, S1500: 280 } }, { sucursal: "KM8", dias: 28, ultima: dias(-4), ventas: { B20A: 280 } }] },
+    stock_envio_crear: { ok: true, id: "e2", numero: 8 }, stock_envio_recibir_gestion: { ok: true } };
+  await abrirGestion(page, db, { email: "admin@anafer.test" });
+  const errores = []; page.on("pageerror", (e) => errores.push(e.message));
+  const card = page.locator("#home-grid .area-card", { hasText: "Logística" }); if (await card.count()) await card.click();
+  await page.click("#tab-stock");
+  await page.click("#stk-repo-btn");
+  await expect(page.locator("#rep-tabla")).toBeVisible();
+  // KM5 B20A: vende 20/día, mínimo 60, stock 10 → 50 a reponer y en rojo (le alcanza 0,5 días). S1500: 10/día, mín 30, stock 40 → OK (no se muestra)
+  const b20 = page.locator('#rep-tabla tr[data-rep="KM5|B20A"]');
+  await expect(b20).toContainText("60"); await expect(b20).toContainText("50"); await expect(b20).toContainText("Bajo");
+  await expect(page.locator('#rep-tabla tr[data-rep="KM5|S1500"]')).toHaveCount(0);
+  await expect(page.locator('#rep-tabla tr[data-rep-suc="KM8"]')).toHaveCount(0);           // KM8 está cubierta
+  await page.selectOption("#rep-filtro", "todo");
+  await expect(page.locator('#rep-tabla tr[data-rep-suc="KM8"]')).toContainText("no carga hace 4 días");
+  await expect(page.locator('#rep-tabla tr[data-rep="KM8|DFC"]')).toContainText("4");        // en camino
+  // DFC casi no rota (no aparece como "a reponer"): mínimo fijo 5 → 4 a reponer
+  await page.fill('[data-man="KM5|DFC"]', "5"); await page.locator('[data-man="KM5|DFC"]').press("Tab");
+  await page.selectOption("#rep-filtro", "reponer");
+  await expect.poll(async () => (await escrituras(page, "stock_listas")).filter((x) => x[3][0][1] === "reposicion").map((x) => x[2].valores).pop()).toEqual({ dias: 3, manual: { "KM5|DFC": 5 } });
+  await expect(page.locator('#rep-tabla tr[data-rep="KM5|DFC"]')).toContainText("4");
+  // armar envío: viene completado con lo que hay que reponer
+  await page.locator('[data-armar="KM5"]').click();
+  await expect(page.locator('#stke-grid [data-prod="B20A"]')).toHaveValue("50");
+  await expect(page.locator('#stke-grid [data-prod="DFC"]')).toHaveValue("4");
+  await page.fill('#stke-grid [data-prod="B20A"]', "48");
+  const popup = page.waitForEvent("popup");
+  await page.click("#stke-save");
+  const remito = await popup;
+  await expect(remito.locator("body")).toContainText("Remito de envío a sucursal");
+  await remito.close();
+  const crear = (await escrituras(page, "__rpc")).filter((x) => x[1] === "stock_envio_crear").map((x) => x[2]).pop();
+  expect(crear).toEqual({ p_sucursal: "KM5", p_cantidades: { B20A: 48, DFC: 4 }, p_obs: "" });
+  // recibir desde Gestión el envío en camino de KM8
+  await page.locator('[data-recibir="e1"]').click();
+  await expect(page.locator('#stke-grid [data-prod="DFC"]')).toHaveValue("4");
+  await page.click("#stke-save");
+  await expect.poll(async () => (await escrituras(page, "__rpc")).filter((x) => x[1] === "stock_envio_recibir_gestion").map((x) => x[2]).pop())
+    .toEqual({ p_id: "e1", p_cantidades: { DFC: 4 }, p_obs: "" });
+  expect(errores).toEqual([]);
+});
+
+test("fichaje: la sucursal ve el envío en camino y lo recibe (con diferencias)", async ({ page }) => {
+  const llamadas = await fichaje(page, permisos(), {
+    stock_mis_envios: { ok: true, envios: [{ id: "e9", numero: 9, fecha: HOY, cantidades: { B20A: 300, S1500: 20 }, observaciones: "" }] },
+    stock_envio_recibir: { ok: true, diferencias: true },
+  });
+  await page.click("[data-btn-stock]");
+  await expect(page.locator("[data-envio]")).toContainText("Envío Nº 9");
+  await page.click("[data-envio-recibir]");
+  await expect(page.locator('[data-envio-prod="B20A"]')).toHaveValue("300");
+  await page.fill('[data-envio-prod="B20A"]', "290");
+  await page.fill("[data-envio-obs]", "faltaron 10");
+  await page.click("[data-envio-confirmar]");
+  await expect(page.locator("[data-stock-msg]")).toContainText("Envío recibido");
+  const r = llamadas.filter((x) => x[0] === "stock_envio_recibir").map((x) => x[1]).pop();
+  expect(r).toEqual({ p_legajo: 397, p_pin: "1234", p_id: "e9", p_cantidades: { B20A: 290, S1500: 20 }, p_obs: "faltaron 10" });
+});
