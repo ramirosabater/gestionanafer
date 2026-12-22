@@ -180,7 +180,7 @@ export function codigoLlamada(c: Fila): string {
   }
   return c.tipo === 'pedido' ? (CANAL_PP[c.canal] || '') : '';
 }
-const DFC_NOMBRES: Record<string, string> = { 'VENTA MAQUINA FRIO CALOR': '32', 'VDFC': '32', 'CANILLAS DE DISPENSER': '36', 'CDISP': '36', 'REPUESTOS MAQ F C': '63', 'REPMFC': '63', 'SERVICIO TECNICO SANEO DE DISPENSER': '37' };
+const DFC_NOMBRES: Record<string, string> = { 'VENTA MAQUINA FRIO CALOR': '32', 'VDFC': '32', 'CANILLAS DE DISPENSER': '36', 'CDISP': '36', 'CAN': '36', 'REPUESTOS MAQ F C': '63', 'REPMFC': '63', 'SERVICIO TECNICO SANEO DE DISPENSER': '37' };
 export function codigoDFC(clave: unknown, producto: unknown): string {
   const c = String(clave ?? '').trim().replace(/^0+(?=\d)/, '');
   if (['32', '36', '63', '37'].includes(c)) return c;

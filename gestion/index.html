@@ -1174,6 +1174,20 @@
   .stk-table td, .stk-table th{ font-size:12.5px; padding:6px 7px; white-space:nowrap; }
   .stk-table td.num, .stk-table th.num{ text-align:right; font-variant-numeric:tabular-nums; }
   .stk-table tbody tr{ cursor:pointer; }
+  .stk-wrap{ overflow-x:auto; }
+  .stk-table th.sticky, .stk-table td.sticky{ position:sticky; left:0; background:var(--surface); z-index:1; min-width:132px; width:132px; box-sizing:border-box; }
+  .stk-table th.sticky2, .stk-table td.sticky2{ position:sticky; left:132px; background:var(--surface); z-index:1; min-width:150px; max-width:220px; white-space:normal; }
+  .stk-table tr.stk-actual td{ background:#e0f2fe; font-weight:800; color:#075985; }
+  .stk-table tr.stk-actual td.neg, .stk-table td.neg{ color:var(--danger); }
+  .stk-tipo{ display:block; font-size:10.5px; color:var(--muted); font-weight:600; }
+  .stk-table tr.stk-nueva td, .stk-table tr.stk-nueva td.sticky, .stk-table tr.stk-nueva td.sticky2{ background:#fffbeb; padding:4px 3px; cursor:default; }
+  .stk-table tr.stk-nueva input, .stk-table tr.stk-nueva select{ font:inherit; font-size:12.5px; border:1px solid var(--border); border-radius:6px; padding:4px 5px; background:#fff; color:var(--ink); }
+  .stk-table tr.stk-nueva input.stk-q{ width:52px; text-align:right; }
+  .stk-table tr.stk-nueva .stk-n-tipo, .stk-table tr.stk-nueva .stk-n-ref{ width:100%; margin-top:3px; }
+  .stk-table tr.stk-gen td:first-child{ font-weight:700; }
+  .stk-carga-pie{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:8px 0; }
+  .stk-carga-pie[hidden], #stk-n-motivo-l[hidden]{ display:none !important; }
+  .stk-carga-pie input{ min-width:240px; }
   body.tab-readonly table.day-table.stk-table tr.day-row{ pointer-events:auto; cursor:pointer; }
   .stk-table tr.anulada td{ opacity:.5; text-decoration:line-through; }
   .stk-table tfoot td{ font-weight:800; border-top:2px solid var(--border); }
@@ -2045,28 +2059,32 @@
 
   <div id="view-stock" hidden>
     <div class="toolbar">
-      <div style="font-size:12.5px; color:var(--ink-2);">Logística › Stock de sucursales (RO-1901) · lo cargan las sucursales desde el fichaje; hasta las 10 h del día siguiente se corrige, después el día queda cerrado 🔒</div>
+      <div style="font-size:12.5px; color:var(--ink-2);">Logística › Stock de sucursales (RO-1901) · como la planilla: cada fila es un movimiento (+ entra, − sale) y arriba está el STOCK ACTUAL. Lo cargan las sucursales desde el fichaje; hasta las 10 h del día siguiente se corrige, después el día queda cerrado 🔒</div>
     </div>
     <div class="ct-aviso" id="stk-aviso" hidden></div>
     <div class="stk-hoy" id="stk-hoy"></div>
     <div class="compras-section-head">
-      <h3>Cargas <span class="prov-count" id="stk-count"></span></h3>
+      <h3 id="stk-titulo">Stock general <span class="prov-count" id="stk-count"></span></h3>
       <div class="cal-acciones">
         <button class="btn" id="stk-personal-btn" title="Qué empleados cargan el stock, de qué sucursal, y quién puede corregir días cerrados">👥 Personal</button>
-        <button class="btn" id="stk-listas-btn" title="Productos, mercadería y sucursales">⚙ Listas</button>
-        <button class="btn" id="stk-csv" title="Descargar lo filtrado">⬇ CSV</button>
-        <button class="btn primary" id="stk-nuevo">+ Nueva carga</button>
+        <button class="btn" id="stk-listas-btn" title="Productos, tipos de movimiento y sucursales">⚙ Listas</button>
+        <button class="btn" id="stk-csv" title="Descargar lo que se ve">⬇ CSV</button>
       </div>
     </div>
     <div class="fbar" id="stk-fbar">
       <label class="fbar-f"><span>Sucursal</span><select id="stk-f-suc" class="scope-select"></select></label>
-      <label class="fbar-f"><span>Mes</span><input type="month" id="stk-f-mes" class="ct-fecha-f"></label>
-      <label class="fbar-f"><span>Mercadería</span><select id="stk-f-con" class="scope-select"></select></label>
-      <label class="fbar-f stk-chk"><input type="checkbox" id="stk-todos"> Todos los productos</label>
-      <label class="fbar-f stk-chk"><input type="checkbox" id="stk-f-anul"> Ver anuladas</label>
+      <label class="fbar-f" id="stk-f-mes-l"><span>Mes</span><input type="month" id="stk-f-mes" class="ct-fecha-f"></label>
+      <label class="fbar-f" id="stk-f-con-l"><span>Mercadería</span><select id="stk-f-con" class="scope-select"></select></label>
+      <label class="fbar-f stk-chk" id="stk-f-anul-l"><input type="checkbox" id="stk-f-anul"> Ver anuladas</label>
     </div>
-    <div class="day-wrap cal-wrap"><table class="day-table cal-table stk-table" id="stk-tabla"></table></div>
-    <div class="cq-nota">ⓘ Se ven solo los productos con algo cargado (tildá "Todos los productos" para verlos todos). ✎ = tiene correcciones (abrila para ver el historial: quién, cuándo, qué había y el motivo). 🔒 = día cerrado. Nada se borra: se anula con motivo.</div>
+    <div class="day-wrap cal-wrap stk-wrap"><table class="day-table cal-table stk-table" id="stk-tabla"></table></div>
+    <div class="stk-carga-pie" id="stk-carga-pie" hidden>
+      <label class="fbar-f"><span>Observaciones</span><input type="text" id="stk-n-obs" maxlength="1000" placeholder="Opcional"></label>
+      <label class="fbar-f" id="stk-n-motivo-l" hidden><span>🔒 Día cerrado · motivo</span><input type="text" id="stk-n-motivo" maxlength="300"></label>
+      <button class="btn primary" id="stk-n-guardar">Guardar movimiento</button>
+      <span class="ct-msg" id="stk-n-msg"></span>
+    </div>
+    <div class="cq-nota" id="stk-nota">ⓘ Elegí una sucursal para ver su planilla. Hacé clic en una sucursal del stock general para abrirla.</div>
   </div>
 
   <div id="view-contactos" hidden>
@@ -3660,8 +3678,10 @@
       <div class="ct-grid">
         <div class="field"><label for="stkm-suc">Sucursal</label><select id="stkm-suc"></select></div>
         <div class="field"><label for="stkm-fecha">Fecha</label><input type="date" id="stkm-fecha"></div>
-        <div class="field"><label for="stkm-con">Mercadería</label><select id="stkm-con"></select></div>
+        <div class="field"><label for="stkm-con">Mercadería (tipo)</label><select id="stkm-con"></select></div>
+        <div class="field"><label for="stkm-ref">Referencia</label><input type="text" id="stkm-ref" maxlength="120"></div>
       </div>
+      <div class="fm-hint" id="stkm-signo"></div>
       <div class="stk-grid" id="stkm-grid"></div>
       <div class="field"><label for="stkm-obs">Observaciones</label><input type="text" id="stkm-obs" maxlength="1000"></div>
       <div class="field" id="stkm-motivo-f" hidden><label for="stkm-motivo">Motivo de la corrección <span class="fm-hint">día cerrado: queda en el historial</span></label><input type="text" id="stkm-motivo" maxlength="300"></div>
@@ -3690,13 +3710,14 @@
 <div class="overlay" id="stkl-overlay">
   <div class="modal wide">
     <h3>Listas del stock</h3>
-    <div class="sub">Una por renglón. El orden es el de la pantalla de carga.</div>
+    <div class="sub">Una por renglón. El orden es el de las columnas de la planilla.</div>
     <div class="modal-scroll-body">
       <div class="ct-grid">
-        <div class="field"><label for="stkl-productos">Productos (códigos)</label><textarea id="stkl-productos" rows="14"></textarea></div>
-        <div class="field"><label for="stkl-conceptos">Mercadería</label><textarea id="stkl-conceptos" rows="14"></textarea></div>
+        <div class="field"><label for="stkl-productos">Productos (nombres de la planilla 2027)</label><textarea id="stkl-productos" rows="14"></textarea></div>
         <div class="field"><label for="stkl-sucursales">Sucursales</label><textarea id="stkl-sucursales" rows="14"></textarea></div>
       </div>
+      <div class="field"><label for="stkl-movimientos">Tipos de movimiento (la "MERCADERÍA")</label><textarea id="stkl-movimientos" rows="12" style="font-family:ui-monospace,monospace;font-size:12px;"></textarea>
+        <span class="fm-hint">Nombre | entra / sale / ± | qué pide de referencia (vacío = no pide) | autorizado (solo quien corrige días cerrados)</span></div>
       <div class="ct-msg" id="stkl-msg"></div>
     </div>
     <div class="modal-actions"><div class="left"><button class="btn" id="stkl-cancel">Cancelar</button></div><button class="btn primary" id="stkl-save">Guardar</button></div>

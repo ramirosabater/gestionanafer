@@ -1,8 +1,12 @@
 -- =====================================================================
 -- Stock de sucursales (RO-1901) — diciembre 2026
 -- ---------------------------------------------------------------------
--- Reemplaza la planilla PLANILLA_STOCK (una hoja por sucursal, una fila por
--- carga: fecha, "mercadería" y la cantidad de cada producto).
+-- Reemplaza la planilla PLANILLA_STOCK (una hoja por sucursal). Igual que
+-- en la planilla, cada fila es un MOVIMIENTO: fecha, "mercadería" (qué fue:
+-- venta del día, remito, factura, revendedor, cambio de envase…) y la
+-- cantidad de cada producto, en positivo si entra y en negativo si sale.
+-- El STOCK ACTUAL de cada sucursal es la suma de todos sus movimientos.
+-- Los productos van con los nombres de la planilla 2027 (S1500, B20A, …).
 --
 -- * Las sucursales cargan desde el FICHAJE con legajo + PIN (como los
 --   reclamos de Calidad). La sucursal sale de la ficha del empleado.
@@ -26,10 +30,36 @@ create table if not exists public.stock_listas (
   actualizado timestamptz not null default now()
 );
 insert into public.stock_listas (id, valores) values
-  ('productos', '["S1500","S2000","S1750","A1500","A2250","A500","AS750","A500CG","B8A","B20A","B12A","SB1500","SB500","C1500","DAN","E12A","E20A","ES1500","B8V","B12V","B20V","E12V","E20V","PROMO MUNDIAL","DFC","BBA","VASOS","CAN","R-8"]'),
-  ('conceptos', '["Mercadería recibida","Stock al cierre"]'),
-  ('sucursales', '["Kennedy","KM5","KM8","Canadá","Rada Tilly","Polonia","Rivadavia","Caleta"]')
+  ('productos', '["S1500","S2000","S1750","A1500","A2250","A500","AS750","A500CG","B8A","B20A","B12A","SB1500","SB500","C1500","DAN","E12A","E20A","ES1500","B8V","B12V","B20V","E12V","E20V","PROMO MUNDIAL","DFC","BBA","VASOS","CAN","R-8","R12/20"]'),
+  ('sucursales', '["Kennedy","KM5","KM8","KM12","Canadá","Rada Tilly","Polonia","Rivadavia","Caleta Olivia"]'),
+  -- Tipos de movimiento (la "MERCADERÍA" de la planilla). signo: + entra, - sale, ± se carga con su signo.
+  -- ref: pide referencia (nº de remito, factura, revendedor…). autorizado: solo quien corrige días cerrados.
+  ('movimientos', '[
+    {"nombre":"Venta del día","signo":"-","ref":false,"ayuda":"Opcional"},
+    {"nombre":"Remito de descarga","signo":"+","ref":true,"ayuda":"Nº de remito"},
+    {"nombre":"Factura","signo":"-","ref":true,"ayuda":"FAC A / B y número"},
+    {"nombre":"Venta a revendedor","signo":"-","ref":true,"ayuda":"Revendedor"},
+    {"nombre":"Retiro sin cargo","signo":"-","ref":true,"ayuda":"Quién retira y para qué"},
+    {"nombre":"Donación autorizada","signo":"-","ref":true,"ayuda":"Quién autorizó y a quién"},
+    {"nombre":"Consumo local","signo":"-","ref":false,"ayuda":"Opcional"},
+    {"nombre":"Cambio de envase","signo":"±","ref":false,"ayuda":"Opcional"},
+    {"nombre":"Otro movimiento","signo":"±","ref":true,"ayuda":"Detalle"},
+    {"nombre":"Stock inicial","signo":"±","ref":false,"ayuda":"Opcional","autorizado":true},
+    {"nombre":"Ajuste de inventario","signo":"±","ref":true,"ayuda":"Motivo del ajuste","autorizado":true}
+  ]')
 on conflict (id) do nothing;
+-- Primera versión (diciembre 2026) → planilla 2027: productos con R12/20, sucursales con KM12 y Caleta Olivia
+update public.stock_listas set valores = valores || '["R12/20"]'::jsonb where id = 'productos' and not (valores ? 'R12/20');
+update public.stock_listas set valores = '["Kennedy","KM5","KM8","KM12","Canadá","Rada Tilly","Polonia","Rivadavia","Caleta Olivia"]'::jsonb
+ where id = 'sucursales' and valores ? 'Caleta' and not (valores ? 'KM12');
+delete from public.stock_listas where id = 'conceptos';
+-- Logística: vasos y canillas con el nombre de la planilla 2027
+do $$ begin
+  if to_regclass('public.cargo_types') is not null then
+    update public.cargo_types set name = 'VASOS' where upper(trim(name)) = 'VA';
+    update public.cargo_types set name = 'CAN' where upper(trim(name)) = 'CDISP';
+  end if;
+end $$;
 alter table public.stock_listas enable row level security;
 drop policy if exists "seg: ver" on public.stock_listas;
 drop policy if exists "seg: cambiar" on public.stock_listas;
@@ -45,14 +75,21 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select valores from stock_listas where id = p_id), '[]'::jsonb)
 $$;
 revoke all on function public.stock_lista(text) from public, anon;
+-- Un tipo de movimiento por nombre (o null)
+create or replace function public.stock_tipo(p_nombre text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select t from jsonb_array_elements(public.stock_lista('movimientos')) t where t ->> 'nombre' = p_nombre limit 1
+$$;
+revoke all on function public.stock_tipo(text) from public, anon;
 
 -- ---------- Cargas ----------
 create table if not exists public.stock_cargas (
   id text primary key,
   sucursal text not null,
   fecha date not null,
-  concepto text not null,
-  cantidades jsonb not null default '{}'::jsonb,       -- {"B20A": 120, "S1500": 48, ...}
+  concepto text not null,                               -- tipo de movimiento ("Venta del día", "Remito de descarga", …)
+  referencia text not null default '',                  -- nº de remito / factura, revendedor… (la "MERCADERÍA" de la planilla)
+  cantidades jsonb not null default '{}'::jsonb,       -- {"B20A": 120, "S1500": -48, ...} (+ entra, - sale)
   observaciones text not null default '',
   creado_en timestamptz not null default now(),
   creado_por text not null default '',                  -- "Legajo 397 · Nogues, Sergio" o el email de Gestión
@@ -64,7 +101,11 @@ create table if not exists public.stock_cargas (
   anulado_por text not null default '',
   motivo_anulacion text not null default ''
 );
+alter table public.stock_cargas add column if not exists referencia text not null default '';
 create index if not exists stock_cargas_suc_fecha_idx on public.stock_cargas (sucursal, fecha);
+-- Primera versión → movimientos
+update public.stock_cargas set concepto = 'Remito de descarga' where concepto = 'Mercadería recibida';
+update public.stock_cargas set sucursal = 'Caleta Olivia' where sucursal = 'Caleta';
 alter table public.stock_cargas enable row level security;
 drop policy if exists "seg: ver" on public.stock_cargas;
 create policy "seg: ver" on public.stock_cargas for select to authenticated using ((select public.puede_ver('{stock,tableros}'::text[])));
@@ -76,6 +117,7 @@ grant all on public.stock_cargas to service_role;
 alter table public.empleados add column if not exists stock_carga boolean not null default false;
 alter table public.empleados add column if not exists stock_sucursal text not null default '';
 alter table public.empleados add column if not exists stock_corrige boolean not null default false;
+update public.empleados set stock_sucursal = 'Caleta Olivia' where stock_sucursal = 'Caleta';
 
 -- ---------- Día abierto / cerrado (hora argentina) ----------
 create or replace function public.stock_ahora() returns timestamp
@@ -97,25 +139,36 @@ language sql immutable as $$
 $$;
 
 -- ---------- Guardado (común a fichaje y Gestión) ----------
--- p_autorizado: puede tocar días cerrados. p_por: quién (texto).
-create or replace function public.stock__guardar(p_id text, p_sucursal text, p_fecha date, p_concepto text, p_cantidades jsonb,
+-- p_autorizado: puede tocar días cerrados y cargar los movimientos "solo autorizados".
+-- El signo lo pone el tipo: "+" entra (positivo), "-" sale (negativo), "±" como venga.
+create or replace function public.stock_con_signo(p_cant jsonb, p_signo text) returns jsonb
+language sql immutable as $$
+  select coalesce(jsonb_object_agg(k, case p_signo when '+' then abs((v #>> '{}')::int) when '-' then -abs((v #>> '{}')::int) else (v #>> '{}')::int end), '{}'::jsonb)
+  from jsonb_each(p_cant) e(k, v)
+$$;
+
+drop function if exists public.stock__guardar(text, text, date, text, jsonb, text, text, text, integer, boolean);
+create or replace function public.stock__guardar(p_id text, p_sucursal text, p_fecha date, p_concepto text, p_referencia text, p_cantidades jsonb,
   p_obs text, p_motivo text, p_por text, p_legajo integer, p_autorizado boolean)
 returns json language plpgsql security definer set search_path = public as $$
-declare c stock_cargas; cant jsonb := public.stock_limpiar(p_cantidades); hoy date := (public.stock_ahora())::date;
-  mot text := left(trim(coalesce(p_motivo, '')), 300); nuevo text; cerrado boolean;
+declare c stock_cargas; t jsonb := public.stock_tipo(p_concepto); cant jsonb; hoy date := (public.stock_ahora())::date;
+  mot text := left(trim(coalesce(p_motivo, '')), 300); ref text := left(trim(coalesce(p_referencia, '')), 120); nuevo text; cerrado boolean;
 begin
   if p_fecha is null or p_fecha > hoy then return json_build_object('ok', false, 'motivo', 'fecha'); end if;
-  if p_fecha < hoy - 400 then return json_build_object('ok', false, 'motivo', 'fecha'); end if;
+  if p_fecha < hoy - 400 and not p_autorizado then return json_build_object('ok', false, 'motivo', 'fecha'); end if;
   if coalesce(trim(p_sucursal), '') = '' or not (public.stock_lista('sucursales') ? p_sucursal) then return json_build_object('ok', false, 'motivo', 'sucursal'); end if;
-  if not (public.stock_lista('conceptos') ? p_concepto) then return json_build_object('ok', false, 'motivo', 'concepto'); end if;
+  if t is null then return json_build_object('ok', false, 'motivo', 'concepto'); end if;
+  if coalesce((t ->> 'autorizado')::boolean, false) and not p_autorizado then return json_build_object('ok', false, 'motivo', 'tipo_autorizado'); end if;
+  if coalesce((t ->> 'ref')::boolean, false) and ref = '' then return json_build_object('ok', false, 'motivo', 'falta_referencia'); end if;
+  cant := public.stock_con_signo(public.stock_limpiar(p_cantidades), coalesce(t ->> 'signo', '±'));
   if cant = '{}'::jsonb then return json_build_object('ok', false, 'motivo', 'sin_cantidades'); end if;
   if p_id is null or p_id = '' then
     cerrado := not public.stock_dia_abierto(p_fecha);
     if cerrado and not p_autorizado then return json_build_object('ok', false, 'motivo', 'dia_cerrado'); end if;
     if cerrado and mot = '' then return json_build_object('ok', false, 'motivo', 'falta_motivo'); end if;
     nuevo := 'stk_' || to_char(clock_timestamp(), 'YYMMDDHH24MISSMS') || '_' || substr(md5(random()::text), 1, 5);
-    insert into stock_cargas (id, sucursal, fecha, concepto, cantidades, observaciones, creado_por, cargado_legajo, historial)
-    values (nuevo, p_sucursal, p_fecha, p_concepto, cant, left(coalesce(p_obs, ''), 1000), left(p_por, 120), p_legajo,
+    insert into stock_cargas (id, sucursal, fecha, concepto, referencia, cantidades, observaciones, creado_por, cargado_legajo, historial)
+    values (nuevo, p_sucursal, p_fecha, p_concepto, ref, cant, left(coalesce(p_obs, ''), 1000), left(p_por, 120), p_legajo,
       case when cerrado then jsonb_build_array(jsonb_build_object('en', now(), 'por', left(p_por, 120), 'motivo', mot, 'accion', 'carga de un día cerrado')) else '[]'::jsonb end);
     return json_build_object('ok', true, 'id', nuevo);
   end if;
@@ -125,15 +178,37 @@ begin
   cerrado := not (public.stock_dia_abierto(c.fecha) and public.stock_dia_abierto(p_fecha));
   if cerrado and not p_autorizado then return json_build_object('ok', false, 'motivo', 'dia_cerrado'); end if;
   if cerrado and mot = '' then return json_build_object('ok', false, 'motivo', 'falta_motivo'); end if;
-  update stock_cargas set sucursal = p_sucursal, fecha = p_fecha, concepto = p_concepto, cantidades = cant,
+  update stock_cargas set sucursal = p_sucursal, fecha = p_fecha, concepto = p_concepto, referencia = ref, cantidades = cant,
     observaciones = left(coalesce(p_obs, ''), 1000), modificado_en = now(), modificado_por = left(p_por, 120),
     historial = historial || jsonb_build_array(jsonb_build_object('en', now(), 'por', left(p_por, 120), 'motivo', mot,
       'accion', case when cerrado then 'corrección de un día cerrado' else 'corrección' end,
-      'antes', jsonb_build_object('sucursal', c.sucursal, 'fecha', c.fecha, 'concepto', c.concepto, 'cantidades', c.cantidades, 'observaciones', c.observaciones)))
+      'antes', jsonb_build_object('sucursal', c.sucursal, 'fecha', c.fecha, 'concepto', c.concepto, 'referencia', c.referencia, 'cantidades', c.cantidades, 'observaciones', c.observaciones)))
   where id = p_id;
   return json_build_object('ok', true, 'id', p_id);
 end $$;
-revoke all on function public.stock__guardar(text, text, date, text, jsonb, text, text, text, integer, boolean) from public, anon, authenticated;
+revoke all on function public.stock__guardar(text, text, date, text, text, jsonb, text, text, text, integer, boolean) from public, anon, authenticated;
+revoke all on function public.stock_con_signo(jsonb, text) from public, anon;
+
+-- Stock actual de una sucursal: suma de todos sus movimientos no anulados
+create or replace function public.stock__saldo(p_sucursal text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(k, n) filter (where n <> 0), '{}'::jsonb) from (
+    select e.key as k, sum((e.value #>> '{}')::int) as n
+    from stock_cargas s, jsonb_each(s.cantidades) e
+    where s.sucursal = p_sucursal and s.anulado_en is null group by e.key) x
+$$;
+revoke all on function public.stock__saldo(text) from public, anon, authenticated;
+-- Gestión: stock actual de todas las sucursales (con permiso de ver)
+create or replace function public.stock_saldos() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.puede_ver('{stock,tableros}'::text[]) then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
+  return json_build_object('ok', true, 'saldos', (select coalesce(json_agg(json_build_object('sucursal', x.sucursal, 'cantidades', public.stock__saldo(x.sucursal),
+      'ultima', x.ultima, 'movimientos', x.n) order by x.sucursal), '[]'::json)
+    from (select sucursal, max(fecha) as ultima, count(*) as n from stock_cargas where anulado_en is null group by sucursal) x));
+end $$;
+revoke all on function public.stock_saldos() from public, anon;
+grant execute on function public.stock_saldos() to authenticated;
 
 create or replace function public.stock__anular(p_id text, p_motivo text, p_por text, p_sucursal text, p_autorizado boolean)
 returns json language plpgsql security definer set search_path = public as $$
@@ -162,21 +237,23 @@ begin
   if not coalesce(emp.stock_carga, false) or coalesce(emp.stock_sucursal, '') = '' then return json_build_object('ok', true, 'carga', false); end if;
   return json_build_object('ok', true, 'carga', true, 'corrige', coalesce(emp.stock_corrige, false), 'sucursal', emp.stock_sucursal,
     'hoy', hoy, 'ayer_abierto', public.stock_dia_abierto(hoy - 1),
-    'productos', public.stock_lista('productos'), 'conceptos', public.stock_lista('conceptos'),
-    'cargas', (select coalesce(json_agg(json_build_object('id', s.id, 'fecha', s.fecha, 'concepto', s.concepto, 'cantidades', s.cantidades,
+    'productos', public.stock_lista('productos'), 'movimientos', public.stock_lista('movimientos'),
+    'stock', public.stock__saldo(emp.stock_sucursal),
+    'cargas', (select coalesce(json_agg(json_build_object('id', s.id, 'fecha', s.fecha, 'concepto', s.concepto, 'referencia', s.referencia, 'cantidades', s.cantidades,
         'observaciones', s.observaciones, 'creado_por', s.creado_por, 'modificado', s.modificado_en is not null,
-        'abierto', public.stock_dia_abierto(s.fecha)) order by s.fecha desc, s.creado_en desc), '[]'::json)
-      from stock_cargas s where s.sucursal = emp.stock_sucursal and s.anulado_en is null and s.fecha >= hoy - 7));
+        'abierto', public.stock_dia_abierto(s.fecha)) order by s.fecha, s.creado_en), '[]'::json)
+      from stock_cargas s where s.sucursal = emp.stock_sucursal and s.anulado_en is null and s.fecha >= hoy - 10));
 end $$;
 
-create or replace function public.stock_guardar(p_legajo integer, p_pin text, p_id text, p_fecha date, p_concepto text, p_cantidades jsonb, p_obs text, p_motivo text)
+drop function if exists public.stock_guardar(integer, text, text, date, text, jsonb, text, text);
+create or replace function public.stock_guardar(p_legajo integer, p_pin text, p_id text, p_fecha date, p_concepto text, p_referencia text, p_cantidades jsonb, p_obs text, p_motivo text)
 returns json language plpgsql security definer set search_path to 'public', 'extensions' as $$
 declare emp empleados;
 begin
   select * into emp from empleados where legajo = p_legajo;
   if not found or emp.pin_hash is null or emp.pin_hash <> crypt(p_pin, emp.pin_hash) then return json_build_object('ok', false, 'motivo', 'pin_incorrecto'); end if;
   if not coalesce(emp.stock_carga, false) or coalesce(emp.stock_sucursal, '') = '' then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
-  return public.stock__guardar(p_id, emp.stock_sucursal, p_fecha, p_concepto, p_cantidades, p_obs, p_motivo,
+  return public.stock__guardar(p_id, emp.stock_sucursal, p_fecha, p_concepto, p_referencia, p_cantidades, p_obs, p_motivo,
     'Legajo ' || emp.legajo || ' · ' || coalesce(emp.apellido, '') || ', ' || coalesce(emp.nombre, ''), emp.legajo, coalesce(emp.stock_corrige, false));
 end $$;
 
@@ -191,18 +268,19 @@ begin
     emp.stock_sucursal, coalesce(emp.stock_corrige, false));
 end $$;
 revoke all on function public.stock_mis_permisos(integer, text) from public;
-revoke all on function public.stock_guardar(integer, text, text, date, text, jsonb, text, text) from public;
+revoke all on function public.stock_guardar(integer, text, text, date, text, text, jsonb, text, text) from public;
 revoke all on function public.stock_anular(integer, text, text, text) from public;
 grant execute on function public.stock_mis_permisos(integer, text) to anon, authenticated;
-grant execute on function public.stock_guardar(integer, text, text, date, text, jsonb, text, text) to anon, authenticated;
+grant execute on function public.stock_guardar(integer, text, text, date, text, text, jsonb, text, text) to anon, authenticated;
 grant execute on function public.stock_anular(integer, text, text, text) to anon, authenticated;
 
 -- ---------- Gestión (permiso "Stock de sucursales" en Editar) ----------
-create or replace function public.stock_guardar_gestion(p_id text, p_sucursal text, p_fecha date, p_concepto text, p_cantidades jsonb, p_obs text, p_motivo text)
+drop function if exists public.stock_guardar_gestion(text, text, date, text, jsonb, text, text);
+create or replace function public.stock_guardar_gestion(p_id text, p_sucursal text, p_fecha date, p_concepto text, p_referencia text, p_cantidades jsonb, p_obs text, p_motivo text)
 returns json language plpgsql security definer set search_path = public as $$
 begin
   if not public.puede_editar('{stock}'::text[]) then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
-  return public.stock__guardar(p_id, p_sucursal, p_fecha, p_concepto, p_cantidades, p_obs, p_motivo, coalesce(auth.jwt() ->> 'email', 'Gestión'), null, true);
+  return public.stock__guardar(p_id, p_sucursal, p_fecha, p_concepto, p_referencia, p_cantidades, p_obs, p_motivo, coalesce(auth.jwt() ->> 'email', 'Gestión'), null, true);
 end $$;
 create or replace function public.stock_anular_gestion(p_id text, p_motivo text)
 returns json language plpgsql security definer set search_path = public as $$
@@ -230,11 +308,11 @@ begin
   if not found then return json_build_object('ok', false, 'motivo', 'no_existe'); end if;
   return json_build_object('ok', true);
 end $$;
-revoke all on function public.stock_guardar_gestion(text, text, date, text, jsonb, text, text) from public, anon;
+revoke all on function public.stock_guardar_gestion(text, text, date, text, text, jsonb, text, text) from public, anon;
 revoke all on function public.stock_anular_gestion(text, text) from public, anon;
 revoke all on function public.stock_personal() from public, anon;
 revoke all on function public.stock_set_personal(integer, boolean, text, boolean) from public, anon;
-grant execute on function public.stock_guardar_gestion(text, text, date, text, jsonb, text, text) to authenticated;
+grant execute on function public.stock_guardar_gestion(text, text, date, text, text, jsonb, text, text) to authenticated;
 grant execute on function public.stock_anular_gestion(text, text) to authenticated;
 grant execute on function public.stock_personal() to authenticated;
 grant execute on function public.stock_set_personal(integer, boolean, text, boolean) to authenticated;

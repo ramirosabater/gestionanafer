@@ -35,24 +35,38 @@ async function fichaje(page, permisos, respuestas = {}) {
   await page.getByPlaceholder("PIN").first().press("Enter");
   return llamadas;
 }
+const MOVS = [
+  { nombre: "Venta del día", signo: "-", ref: false, ayuda: "Opcional" },
+  { nombre: "Remito de descarga", signo: "+", ref: true, ayuda: "Nº de remito" },
+  { nombre: "Cambio de envase", signo: "±", ref: false, ayuda: "Opcional" },
+  { nombre: "Ajuste de inventario", signo: "±", ref: true, ayuda: "Motivo", autorizado: true },
+];
 const permisos = (extra = {}) => ({ ok: true, carga: true, corrige: false, sucursal: "KM5", hoy: HOY, ayer_abierto: false, productos: PRODUCTOS,
-  conceptos: ["Mercadería recibida", "Stock al cierre"], cargas: [
-    { id: "s1", fecha: dias(-3), concepto: "Stock al cierre", cantidades: { B20A: 40 }, observaciones: "", modificado: false, abierto: false },
+  movimientos: MOVS, stock: { B20A: 75, S1500: -2 }, cargas: [
+    { id: "s1", fecha: dias(-3), concepto: "Remito de descarga", referencia: "RTO9562", cantidades: { B20A: 40 }, observaciones: "", modificado: false, abierto: false },
+    { id: "s0", fecha: dias(-3), concepto: "Venta del día", referencia: "", cantidades: { B20A: -12, S1500: -2 }, observaciones: "", modificado: false, abierto: false },
   ], ...extra });
 
-test("fichaje: la sucursal carga el stock de hoy; lo de días cerrados no se puede tocar", async ({ page }) => {
+test("fichaje: la planilla muestra el stock actual y los movimientos; la sucursal carga un renglón nuevo", async ({ page }) => {
   const errores = []; page.on("pageerror", (e) => errores.push(e.message));
   const llamadas = await fichaje(page, permisos(), { stock_guardar: { ok: true, id: "s2" } });
   await expect(page.locator("[data-btn-stock]")).toContainText("Stock de la sucursal · KM5");
   await expect(page.locator("[data-btn-stock]")).toContainText("falta hoy");
   await page.click("[data-btn-stock]");
   await expect(page.locator("[data-stock-sucursal]")).toHaveText("KM5");
-  // sin el tilde: solo hoy (ayer ya cerró a las 10 h)
+  // como la planilla: STOCK ACTUAL arriba, una columna por producto, renglón por movimiento
+  await expect(page.locator("[data-stock-planilla] thead th")).toHaveText(["DÍA/MES", "MERCADERÍA", ...PRODUCTOS, ""]);
+  await expect(page.locator('[data-stock-actual="B20A"]')).toHaveText("75");
+  await expect(page.locator('[data-stock-actual="S1500"]')).toHaveText("-2");
+  await expect(page.locator("[data-stock-carga]")).toHaveCount(2);
+  await expect(page.locator("[data-stock-carga]").first()).toContainText("RTO9562");
+  await expect(page.locator("[data-stock-carga]").nth(1)).toContainText("-12");
+  // sin el tilde: solo hoy, y los días cerrados no se tocan; el ajuste (solo autorizados) no aparece
   await expect(page.locator("[data-stock-fecha] option")).toHaveCount(1);
-  await expect(page.locator("[data-stock-grid] input")).toHaveCount(4);
-  // la carga de hace 3 días está cerrada: no se puede corregir
+  await expect(page.locator("[data-stock-concepto] option")).toHaveText(["Venta del día", "Remito de descarga", "Cambio de envase"]);
+  await expect(page.locator("[data-stock-nueva] input[data-prod]")).toHaveCount(4);
   await expect(page.locator("[data-stock-carga]").first()).toContainText("🔒");
-  await expect(page.locator("[data-stock-carga]").first()).not.toContainText("Corregir");
+  await expect(page.locator("[data-stock-carga]").first().getByText("Anular")).toHaveCount(0);
   await page.click("[data-stock-guardar]");
   await expect(page.locator("[data-stock-msg]")).toContainText("ninguna cantidad");
   await page.fill('[data-prod="B20A"]', "1x");
@@ -60,27 +74,33 @@ test("fichaje: la sucursal carga el stock de hoy; lo de días cerrados no se pue
   await expect(page.locator("[data-stock-msg]")).toContainText("Revisá B20A");
   await page.fill('[data-prod="B20A"]', "120");
   await page.fill('[data-prod="S1500"]', "1.200");
-  await page.selectOption("[data-stock-concepto]", "Stock al cierre");
+  await page.selectOption("[data-stock-concepto]", "Remito de descarga");
+  await expect(page.locator("[data-stock-signo]")).toContainText("Entra");
   await page.click("[data-stock-guardar]");
-  await expect(page.locator("[data-stock-msg]")).toContainText("Stock de KM5 guardado");
+  await expect(page.locator("[data-stock-msg]")).toContainText("referencia");
+  await page.fill("[data-stock-ref]", "RTO 1042253");
+  await page.click("[data-stock-guardar]");
+  await expect(page.locator("[data-stock-msg]")).toContainText("Guardado");
   const g = llamadas.filter((x) => x[0] === "stock_guardar").map((x) => x[1]);
-  expect(g).toEqual([{ p_legajo: 397, p_pin: "1234", p_id: null, p_fecha: HOY, p_concepto: "Stock al cierre", p_cantidades: { B20A: 120, S1500: 1200 }, p_obs: "", p_motivo: "" }]);
+  expect(g).toEqual([{ p_legajo: 397, p_pin: "1234", p_id: null, p_fecha: HOY, p_concepto: "Remito de descarga", p_referencia: "RTO 1042253", p_cantidades: { B20A: 120, S1500: 1200 }, p_obs: "", p_motivo: "" }]);
   expect(errores).toEqual([]);
 });
 
 test("fichaje: quien corrige días cerrados elige cualquier fecha y tiene que poner el motivo", async ({ page }) => {
   const llamadas = await fichaje(page, permisos({ corrige: true }), { stock_guardar: { ok: true, id: "s1" } });
   await page.click("[data-btn-stock]");
-  await page.locator("[data-stock-carga]").first().getByText("Corregir").click();
-  await expect(page.locator('[data-prod="B20A"]')).toHaveValue("40");
+  await expect(page.locator("[data-stock-concepto] option")).toHaveCount(4);     // ve el ajuste de inventario
+  await page.locator("[data-stock-carga]").first().getByText("✎").click();
+  await expect(page.locator('[data-stock-nueva] [data-prod="B20A"]')).toHaveValue("40");
+  await expect(page.locator("[data-stock-ref]")).toHaveValue("RTO9562");
   await page.fill('[data-prod="B20A"]', "45");
   await page.click("[data-stock-guardar]");
   await expect(page.locator("[data-stock-msg]")).toContainText("contá el motivo");
   await page.fill("[data-stock-motivo]", "Se contó mal");
   await page.click("[data-stock-guardar]");
-  await expect(page.locator("[data-stock-msg]")).toContainText("Carga corregida");
+  await expect(page.locator("[data-stock-msg]")).toContainText("Movimiento corregido");
   const g = llamadas.filter((x) => x[0] === "stock_guardar").map((x) => x[1]).pop();
-  expect(g).toMatchObject({ p_id: "s1", p_fecha: dias(-3), p_cantidades: { B20A: 45 }, p_motivo: "Se contó mal" });
+  expect(g).toMatchObject({ p_id: "s1", p_fecha: dias(-3), p_concepto: "Remito de descarga", p_referencia: "RTO9562", p_cantidades: { B20A: 45 }, p_motivo: "Se contó mal" });
 });
 
 test("fichaje: si no carga stock, no aparece el botón", async ({ page }) => {
@@ -96,13 +116,14 @@ function datos(extra = {}) {
     __cuentas: { "admin@anafer.test": "clave123", "logistica@anafer.test": "clave123" },
     app_config: [{ id: "auth", roles: [...ANT, { id: "logi", nombre: "Logística", manageAccess: false, permisos: { stock: "ver", grid: "editar" } }] }],
     usuarios: [...baseDePrueba().usuarios, { email: "logistica@anafer.test", activo: true, perfil: "logi" }],
-    stock_listas: [{ id: "productos", valores: PRODUCTOS }, { id: "conceptos", valores: ["Mercadería recibida", "Stock al cierre"] }, { id: "sucursales", valores: ["KM5", "KM8", "Caleta"] }],
+    stock_listas: [{ id: "productos", valores: PRODUCTOS }, { id: "movimientos", valores: MOVS }, { id: "sucursales", valores: ["KM5", "KM8", "Caleta Olivia"] }],
     stock_cargas: [
-      { id: "a1", sucursal: "KM5", fecha: HOY, concepto: "Stock al cierre", cantidades: { B20A: 100, S1500: 20 }, observaciones: "", creado_en: new Date().toISOString(), creado_por: "Legajo 397 · Nogues, Sergio", historial: [] },
-      { id: "a2", sucursal: "KM8", fecha: HOY, concepto: "Mercadería recibida", cantidades: { B20A: 50 }, observaciones: "remito 123", creado_en: new Date().toISOString(), creado_por: "Legajo 400 · Paz, Ana", historial: [] },
-      { id: "a3", sucursal: "KM5", fecha: HOY, concepto: "Stock al cierre", cantidades: { DFC: 2 }, creado_en: new Date().toISOString(), creado_por: "x", historial: [], anulado_en: new Date().toISOString(), anulado_por: "x", motivo_anulacion: "repetida" },
+      { id: "a1", sucursal: "KM5", fecha: HOY, concepto: "Remito de descarga", referencia: "RTO9562", cantidades: { B20A: 100, S1500: 20 }, observaciones: "", creado_en: new Date().toISOString(), creado_por: "Legajo 397 · Nogues, Sergio", historial: [] },
+      { id: "a2", sucursal: "KM5", fecha: HOY, concepto: "Venta del día", referencia: "", cantidades: { B20A: -30 }, observaciones: "", creado_en: new Date(Date.now() + 1000).toISOString(), creado_por: "Legajo 397 · Nogues, Sergio", historial: [] },
+      { id: "a3", sucursal: "KM5", fecha: HOY, concepto: "Venta del día", referencia: "", cantidades: { DFC: -2 }, creado_en: new Date().toISOString(), creado_por: "x", historial: [], anulado_en: new Date().toISOString(), anulado_por: "x", motivo_anulacion: "repetida" },
     ],
     __rpc: { stock_guardar_gestion: { ok: true, id: "a1" }, stock_anular_gestion: { ok: true },
+      stock_saldos: { ok: true, saldos: [{ sucursal: "EEUU", cantidades: { B20A: 8 }, ultima: "2026-07-31", movimientos: 312 }, { sucursal: "KM5", cantidades: { B20A: 70, S1500: 20 }, ultima: HOY, movimientos: 2 }, { sucursal: "KM8", cantidades: { B20A: 50, DFC: -1 }, ultima: dias(-1), movimientos: 9 }] },
       stock_personal: { ok: true, empleados: [{ legajo: 397, apellido: "Nogues", nombre: "Sergio", sector: "KM5", stock_carga: true, stock_sucursal: "KM5", stock_corrige: false }, { legajo: 400, apellido: "Paz", nombre: "Ana", sector: "", stock_carga: false, stock_sucursal: "", stock_corrige: false }] },
       stock_set_personal: { ok: true } },
     ...extra,
@@ -117,22 +138,35 @@ async function entrarGestion(page, email) {
   return errores;
 }
 
-test("Gestión: planilla por sucursal, control de quién cargó hoy, totales y corrección con historial", async ({ page }) => {
+test("Gestión: stock general, planilla por sucursal, renglón nuevo y corrección con historial", async ({ page }) => {
   const errores = await entrarGestion(page, "admin@anafer.test");
   await expect(page.locator("#stk-hoy")).toContainText("✓ KM5");
-  await expect(page.locator("#stk-hoy .stk-chip.falta")).toHaveText("· Caleta");
-  // solo los productos con algo cargado; la anulada no se ve ni suma
-  await expect(page.locator("#stk-tabla thead th")).toHaveText(["Fecha", "Sucursal", "Mercadería", "S1500", "B20A", "Cargó", ""]);
-  await expect(page.locator("#stk-tabla tbody tr")).toHaveCount(2);
-  await page.selectOption("#stk-f-suc", "KM5");
-  await expect(page.locator("#stk-tabla tbody tr")).toHaveCount(1);
-  await expect(page.locator("#stk-tabla tfoot")).toContainText("Stock al cierre");
+  await expect(page.locator("#stk-hoy .stk-chip.falta")).toHaveText(["· KM8", "· Caleta Olivia"]);
+  // stock general: una fila por sucursal (también las que ya no están en la lista, como EEUU) y totales
+  await expect(page.locator("#stk-tabla tbody tr")).toHaveCount(4);
+  await expect(page.locator('#stk-tabla tr[data-suc="KM8"]')).toContainText("-1");
+  await expect(page.locator("#stk-tabla tfoot")).toContainText("128");
+  // abrir la planilla de KM5
+  await page.locator('#stk-tabla tr[data-suc="KM5"]').click();
+  await expect(page.locator("#stk-f-suc")).toHaveValue("KM5");
+  await expect(page.locator("#stk-tabla thead tr").nth(1).locator("th")).toHaveText(["DÍA/MES", "MERCADERÍA", ...PRODUCTOS, "Cargó", ""]);
+  await expect(page.locator('#stk-tabla [data-stock-actual="B20A"]')).toHaveText("70");
+  await expect(page.locator("#stk-tabla tbody tr[data-id]")).toHaveCount(2);         // la anulada no se ve
+  await expect(page.locator('#stk-tabla tr[data-id="a1"]')).toContainText("RTO9562");
+  await expect(page.locator("#stk-tabla tfoot")).toContainText("Movimiento del mes");
   await page.check("#stk-f-anul");
-  await expect(page.locator("#stk-tabla tbody tr")).toHaveCount(2);
+  await expect(page.locator("#stk-tabla tbody tr[data-id]")).toHaveCount(3);
   await page.uncheck("#stk-f-anul");
+  // renglón nuevo
+  await page.selectOption("#stk-n-tipo", "Venta del día");
+  await page.fill('#stk-tabla tr.stk-nueva [data-prod="B20A"]', "25");
+  await page.click("#stk-n-guardar");
+  await expect.poll(async () => (await escrituras(page, "__rpc")).filter((x) => x[1] === "stock_guardar_gestion").map((x) => x[2]).pop())
+    .toEqual({ p_id: null, p_sucursal: "KM5", p_fecha: HOY, p_concepto: "Venta del día", p_referencia: "", p_cantidades: { B20A: 25 }, p_obs: "", p_motivo: "" });
   // corregir
   await page.locator('#stk-tabla tr[data-id="a1"]').click();
   await expect(page.locator('#stkm-grid [data-prod="B20A"]')).toHaveValue("100");
+  await expect(page.locator("#stkm-ref")).toHaveValue("RTO9562");
   await expect(page.locator("#stkm-motivo-f")).toBeHidden();           // el día está abierto
   await page.fill("#stkm-fecha", dias(-5));                            // a un día cerrado: pide motivo
   await expect(page.locator("#stkm-motivo-f")).toBeVisible();
@@ -142,22 +176,36 @@ test("Gestión: planilla por sucursal, control de quién cargó hoy, totales y c
   await page.fill("#stkm-motivo", "Era del lunes");
   await page.click("#stkm-save");
   await expect(page.locator("#stk-overlay")).not.toHaveClass(/show/);
-  const rpc = (await escrituras(page, "__rpc")).filter((x) => x[1] === "stock_guardar_gestion").map((x) => x[2]);
-  expect(rpc).toEqual([{ p_id: "a1", p_sucursal: "KM5", p_fecha: dias(-5), p_concepto: "Stock al cierre", p_cantidades: { B20A: 110, S1500: 20 }, p_obs: "", p_motivo: "Era del lunes" }]);
+  const rpc = (await escrituras(page, "__rpc")).filter((x) => x[1] === "stock_guardar_gestion").map((x) => x[2]).pop();
+  expect(rpc).toEqual({ p_id: "a1", p_sucursal: "KM5", p_fecha: dias(-5), p_concepto: "Remito de descarga", p_referencia: "RTO9562", p_cantidades: { B20A: 110, S1500: 20 }, p_obs: "", p_motivo: "Era del lunes" });
   // personal
   await page.click("#stk-personal-btn");
   await expect(page.locator("#stkp-lista tr[data-leg]")).toHaveCount(2);
-  await page.locator('#stkp-lista tr[data-leg="400"] .stkp-suc').selectOption("Caleta");
+  await page.locator('#stkp-lista tr[data-leg="400"] .stkp-suc').selectOption("Caleta Olivia");
   await page.locator('#stkp-lista tr[data-leg="400"] .stkp-cor').check();
   await expect.poll(async () => (await escrituras(page, "__rpc")).filter((x) => x[1] === "stock_set_personal").map((x) => x[2]).pop())
-    .toEqual({ p_legajo: 400, p_carga: true, p_sucursal: "Caleta", p_corrige: true });
+    .toEqual({ p_legajo: 400, p_carga: true, p_sucursal: "Caleta Olivia", p_corrige: true });
+  // listas: los tipos de movimiento se editan en texto
+  await page.click("#stkp-cancel");
+  await page.click("#stk-listas-btn");
+  await expect(page.locator("#stkl-movimientos")).toHaveValue(/Remito de descarga \| entra \| Nº de remito/);
+  await page.fill("#stkl-movimientos", "Venta del día | sale\nRemito de descarga | entra | Nº de remito\nAjuste | ± | Motivo | autorizado");
+  await page.click("#stkl-save");
+  const listas = (await escrituras(page, "stock_listas")).filter((x) => x[3][0][1] === "movimientos").pop();
+  expect(listas[2].valores).toEqual([
+    { nombre: "Venta del día", signo: "-", ref: false, ayuda: "Opcional" },
+    { nombre: "Remito de descarga", signo: "+", ref: true, ayuda: "Nº de remito" },
+    { nombre: "Ajuste", signo: "±", ref: true, ayuda: "Motivo", autorizado: true },
+  ]);
   expect(errores).toEqual([]);
 });
 
 test("Gestión: con permiso Ver se mira pero no se corrige", async ({ page }) => {
   const errores = await entrarGestion(page, "logistica@anafer.test");
-  await expect(page.locator("#stk-nuevo")).toBeHidden();
   await expect(page.locator("#stk-personal-btn")).toBeHidden();
+  await page.selectOption("#stk-f-suc", "KM5");
+  await expect(page.locator("#stk-tabla tr.stk-nueva")).toHaveCount(0);
+  await expect(page.locator("#stk-carga-pie")).toBeHidden();
   await page.locator('#stk-tabla tr[data-id="a2"]').click();
   await expect(page.locator("#stkm-save")).toBeHidden();
   await expect(page.locator('#stkm-grid [data-prod="B20A"]')).toBeDisabled();

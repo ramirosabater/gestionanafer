@@ -39,11 +39,12 @@
     ],
     logistica: [
       { titulo: "Stock de sucursales", pasos: [
-        { t: "Cada sucursal carga su stock desde el <b>fichaje</b>, con su legajo y PIN: botón <b>📦 Stock de la sucursal</b>. Elige la mercadería (por ejemplo, mercadería recibida o stock al cierre) y pone la cantidad de cada producto.", ir: "#tab-stock" },
+        { t: "Cada sucursal carga su stock desde el <b>fichaje</b>, con su legajo y PIN: botón <b>📦 Stock de la sucursal</b>. La pantalla es como la planilla: arriba el <b>STOCK ACTUAL</b> y abajo los movimientos. Cada renglón es un movimiento (venta del día, remito, factura, revendedor, cambio de envase…) con la cantidad de cada producto: <b>+ entra, − sale</b>.", ir: "#tab-stock" },
         { t: "Arriba ves qué sucursales ya cargaron hoy (✓) y cuáles faltan.", foco: "#stk-hoy" },
+        { t: "Sin sucursal elegida ves el <b>stock general</b> (todas las sucursales y los totales). Elegí una sucursal para ver su planilla del mes; desde Gestión también podés cargar un movimiento en el renglón amarillo.", foco: "#stk-f-suc" },
         { t: "La sucursal puede corregir lo de hoy y lo de ayer <b>hasta las 10 h</b>. Después el día queda <b>cerrado 🔒</b>: solo corrigen, contando el motivo, los empleados con el tilde \"Puede corregir\" y quien tiene este permiso en Editar (y los administradores)." },
-        { t: "Cada corrección queda en el <b>historial</b> de la carga (✎): quién, cuándo, qué había antes y por qué. Nada se borra: se anula con motivo.", foco: "#stk-tabla" },
-        { t: "En <b>👥 Personal</b> elegís qué empleado carga el stock de cada sucursal y quién puede corregir días cerrados. En <b>⚙ Listas</b>, los productos, la mercadería y las sucursales.", foco: "#stk-personal-btn" },
+        { t: "Cada corrección queda en el <b>historial</b> del movimiento (✎): quién, cuándo, qué había antes y por qué. Nada se borra: se anula con motivo.", foco: "#stk-tabla" },
+        { t: "En <b>👥 Personal</b> elegís qué empleado carga el stock de cada sucursal y quién puede corregir días cerrados. En <b>⚙ Listas</b>, los productos (con los nombres de la planilla 2027), los tipos de movimiento y las sucursales.", foco: "#stk-personal-btn" },
       ] },
       { titulo: "Planificar los viajes de FlotaPesada", pasos: [
         { t: "La grilla de <b>FlotaPesada</b> tiene los días del mes en filas y las rutas en columnas. Arriba ves cuántos viajes lleva cada camión en el mes.", ir: "#tab-grid", foco: "#view-grid" },

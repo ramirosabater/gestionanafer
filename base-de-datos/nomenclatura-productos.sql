@@ -28,7 +28,8 @@ begin
                    ('X8','B8A'), ('X20','B20A'), ('X12','B12A'), ('X8V','B8V'), ('X12V','B12V'), ('X20V','B20V'),
                    ('SAB1.5','SB1500'), ('SAB500','SB500'), ('CAJ','C1500'), ('DISP','DAN'),
                    ('EX12','E12A'), ('EX20','E20A'), ('EX12V','E12V'), ('EX20V','E20V'), ('EVS1500','ES1500'),
-                   ('M F/C','DFC'), ('VASOS','VA'), ('CAN','CDISP'), ('SPORT','AS750')) as n(viejo, nuevo)
+                   ('M F/C','DFC'), ('SPORT','AS750'),
+                   ('VA','VASOS'), ('CDISP','CAN')) as n(viejo, nuevo)
      where upper(trim(c.name)) = n.viejo;
   end if;
 

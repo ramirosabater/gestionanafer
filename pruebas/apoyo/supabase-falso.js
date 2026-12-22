@@ -21,7 +21,7 @@
   }
   function consulta(t) {
     var q = { filtros: [], accion: null, datos: null };
-    ["select", "order", "limit", "in", "neq", "gte", "lte", "is", "not", "or", "match", "filter", "ilike", "single", "maybeSingle"]
+    ["select", "order", "limit", "in", "neq", "gte", "lte", "gt", "lt", "is", "not", "or", "match", "filter", "ilike", "single", "maybeSingle"]
       .forEach(function (m) { q[m] = function () { return q; }; });
     q.range = function (desde) { q.desde = desde; return q; };
     q.eq = function (c, v) { q.filtros.push([c, v]); return q; };
