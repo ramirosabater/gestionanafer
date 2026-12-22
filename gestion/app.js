@@ -203,6 +203,7 @@
     {id:'solicitudes', label:'Solicitudes de compra'},
     {id:'pagos',      label:'Pagos'},
     {id:'tesoreria',  label:'Tesorería'},
+    {id:'stock',      label:'Stock de sucursales'},
     {id:'day',        label:'Día'},
     {id:'dashboard',  label:'Dashboard'},
     {id:'reclamos',   label:'Reclamos de PT'},
@@ -220,8 +221,8 @@
   // comparte el mismo ingreso con email (sesión de Supabase).
   var AREAS = [
     {id:'logistica', label:'Logística', icon:'🚛', color:'#223c7e', dash:'viajes',
-     desc:'FlotaPesada, sucursales, empresas, eventuales, vista del día y dashboard de viajes.',
-     tabs:['grid','branches','company','occasional','day','dashboard']},
+     desc:'FlotaPesada, sucursales, empresas, eventuales, stock de sucursales, vista del día y dashboard de viajes.',
+     tabs:['grid','branches','company','occasional','stock','day','dashboard']},
     {id:'administracion', label:'Administración', icon:'🧾', color:'#16a34a', dash:'gastos',
      desc:'Proveedores, solicitudes de compra y recepciones, compras, facturas, órdenes de pago, tesorería y dashboard de gastos.',
      tabs:['solicitudes','compras','pagos','tesoreria','dashboard']},
@@ -278,7 +279,7 @@
   function isLoggedIn(){ return !!currentRole(); }
   // Pestañas que se agregaron después de crear los perfiles: si el perfil no
   // dice nada, la ve (y edita) quien administra accesos; el resto, no.
-  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','muestreo','calidash','tableros','solicitudes','contactos'];
+  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','muestreo','calidash','tableros','solicitudes','contactos','stock'];
   function tabPermiso(tabId){
     var r = currentRole();
     if(!r) return 'oculta';
@@ -855,6 +856,7 @@
     if(v==='tableros'){ if(window.Tableros) window.Tableros.mostrar(); }
     else if(v==='muestreo'){ if(window.Muestreo) window.Muestreo.mostrar(); }
     else if(v==='contactos'){ if(window.Contactos) window.Contactos.mostrar(); }
+    else if(v==='stock'){ if(window.StockSucursales) window.StockSucursales.mostrar(); }
     else if((VISTAS_CALIDAD||[]).indexOf(v)!==-1 && window.Calidad) window.Calidad.mostrar(v);
     if(v==='day') fetchDay(state.day);
     if(v==='dashboard') fetchDashboard();
@@ -871,7 +873,7 @@
   document.getElementById('tab-solicitudes').addEventListener('click', function(){ setView('solicitudes'); });
   document.getElementById('tab-pagos').addEventListener('click', function(){ setView('pagos'); });
   document.getElementById('tab-tesoreria').addEventListener('click', function(){ setView('tesoreria'); });
-  var VISTAS_CALIDAD = ['reclamos','ncpac','muestreo','calidash','tableros','contactos'];
+  var VISTAS_CALIDAD = ['reclamos','ncpac','muestreo','calidash','tableros','contactos','stock'];
   VISTAS_CALIDAD.forEach(function(c){ document.getElementById('tab-'+c).addEventListener('click', function(){ setView(c); }); });
 
   // ---------- Rendering: grid view ----------

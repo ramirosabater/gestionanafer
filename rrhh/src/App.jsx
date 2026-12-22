@@ -7,6 +7,7 @@ import Historial from "./screens/Historial.jsx";
 import Equipo from "./screens/Equipo.jsx";
 import Ausencias from "./screens/Ausencias.jsx";
 import Calidad from "./screens/Calidad.jsx";
+import StockSucursal from "./screens/StockSucursal.jsx";
 import { LOGO } from "./lib/logo.js";
 import { cargarConfig } from "./lib/cumplimiento.js";
 import { contextoFichada, tieneExtrasPropias } from "./lib/jornada.js";
@@ -38,6 +39,8 @@ export default function App() {
   const [vista, setVista] = useState("fichaje"); // "fichaje" | "historial" | "equipo" | "ausencias" | "calidad"
   // Calidad: permisos del empleado (cargar reclamos / responsable de acciones de mejora)
   const [calidad, setCalidad] = useState(null);
+  // Stock de la sucursal (RO-1901): si el empleado lo carga, de qué sucursal, y sus cargas recientes
+  const [stock, setStock] = useState(null);
   // Entrando por el link "Reclamos y acciones de mejora" del ingreso de Gestión (?ir=calidad)
   const irCalidad = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ir") === "calidad";
 
@@ -106,6 +109,15 @@ export default function App() {
     } catch { setCalidad(null); return null; } // la base todavía no tiene Calidad para empleados
   };
 
+  const consultarStock = async (nro, pinUsado) => {
+    try {
+      const r = await sbRpc("stock_mis_permisos", { p_legajo: nro, p_pin: pinUsado });
+      const s = r && r.ok && r.carga ? r : null;
+      setStock(s);
+      return s;
+    } catch { setStock(null); return null; } // la base todavía no tiene el stock de sucursales
+  };
+
   const ingresar = async () => {
     setErrorLogin(null);
     const nro = parseInt(legajo, 10);
@@ -124,6 +136,7 @@ export default function App() {
         try { setConfig(await cargarConfig(sbGet)); } catch { /* usa defaults */ }
         await consultarEquipo(nro, pin);
         const cal = await consultarCalidad(nro, pin);
+        await consultarStock(nro, pin);
         setEmpleado(r.empleado);
         setPinAuth(pin);
         setTardanzas(r.tardanzas_periodo || 0);
@@ -187,7 +200,7 @@ export default function App() {
 
   const salir = () => {
     setEmpleado(null); setPinAuth(null); setLegajo(""); setPin("");
-    setEnTurno(false); setHistorial([]); setRecientes([]); setJornadaDeAyer(null); setMsg(null); setEquipo({ modo: "gps" }); setTardanzas(0); setACargo(0); setAusenciasPend(0); setDebeCambiar(false); setVista("fichaje"); setCalidad(null);
+    setEnTurno(false); setHistorial([]); setRecientes([]); setJornadaDeAyer(null); setMsg(null); setEquipo({ modo: "gps" }); setTardanzas(0); setACargo(0); setAusenciasPend(0); setDebeCambiar(false); setVista("fichaje"); setCalidad(null); setStock(null);
   };
 
   const fichar = async () => {
@@ -296,6 +309,9 @@ export default function App() {
   }
 
   // ---------- Equipo ----------
+  if (vista === "stock" && stock) {
+    return <StockSucursal empleado={empleado} pin={pinAuth} permisos={stock} onVolver={() => setVista("fichaje")} onRefrescar={() => consultarStock(empleado.legajo, pinAuth)} />;
+  }
   if (vista === "calidad" && tieneCalidad(calidad)) {
     return <Calidad empleado={empleado} pin={pinAuth} permisos={calidad} onVolver={() => setVista("fichaje")} onRefrescar={() => consultarCalidad(empleado.legajo, pinAuth)} />;
   }
@@ -458,6 +474,16 @@ export default function App() {
             📋 Mi historial
           </button>
         </div>
+
+        {stock && (
+          <div className="px-6 pb-3">
+            <button onClick={() => setVista("stock")} data-btn-stock
+              className="w-full py-3 rounded-xl font-semibold text-sm border hover:border-[#cfd6dd]" style={{ backgroundColor: "rgba(34,60,126,.06)", borderColor: "rgba(34,60,126,.25)", color: "#223c7e" }}>
+              📦 Stock de la sucursal · {stock.sucursal}
+              {!(stock.cargas || []).some((c) => String(c.fecha).slice(0, 10) === stock.hoy) && <span className="ml-1 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-[#f2a900] text-white">falta hoy</span>}
+            </button>
+          </div>
+        )}
 
         {tieneCalidad(calidad) && (
           <div className="px-6 pb-3">

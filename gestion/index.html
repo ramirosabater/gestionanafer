@@ -1166,6 +1166,31 @@
   .cal-personal td.c{ text-align:center; }
   .cal-personal select{ font-size:12.5px; padding:3px 6px; border-radius:7px; border:1px solid var(--border); background:var(--bg); color:var(--ink); }
   body.cal-recepcion #rq-fbar, body.cal-recepcion #rq-csv, body.cal-recepcion [data-limpiar="rq"], body.cal-recepcion #rq-table thead{ display:none !important; }
+  /* Logística › Stock de sucursales (stock-sucursales.js) */
+  .stk-hoy{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0 4px; font-size:12.5px; }
+  .stk-hoy-t{ color:var(--muted); font-weight:700; margin-right:2px; }
+  .stk-chip{ border-radius:999px; padding:3px 10px; font-weight:600; }
+  .stk-chip.ok{ background:#dcfce7; color:#166534; } .stk-chip.falta{ background:var(--surface-2); color:var(--muted); }
+  .stk-table td, .stk-table th{ font-size:12.5px; padding:6px 7px; white-space:nowrap; }
+  .stk-table td.num, .stk-table th.num{ text-align:right; font-variant-numeric:tabular-nums; }
+  .stk-table tbody tr{ cursor:pointer; }
+  body.tab-readonly table.day-table.stk-table tr.day-row{ pointer-events:auto; cursor:pointer; }
+  .stk-table tr.anulada td{ opacity:.5; text-decoration:line-through; }
+  .stk-table tfoot td{ font-weight:800; border-top:2px solid var(--border); }
+  .stk-quien{ color:var(--muted); font-size:11.5px !important; }
+  .stk-tag{ font-size:10.5px; font-weight:700; border-radius:6px; padding:1px 6px; margin-right:3px; }
+  .stk-tag.mod{ background:#fef3c7; color:#92400e; } .stk-tag.anul{ background:var(--surface-2); color:var(--muted); }
+  .stk-vacio{ text-align:center; color:var(--muted); padding:20px !important; }
+  .stk-chk{ flex-direction:row !important; align-items:center; gap:6px; font-size:12.5px; align-self:flex-end; padding-bottom:9px; }
+  .stk-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:6px; margin:6px 0 10px; }
+  .stk-celda{ display:flex; flex-direction:column; gap:2px; font-size:11px; font-weight:700; color:var(--ink-2); }
+  .stk-celda input{ font:inherit; font-size:14px; font-weight:600; text-align:right; border:1px solid var(--border); border-radius:8px; padding:6px 8px; background:var(--bg); color:var(--ink); width:100%; }
+  .stk-h{ border-left:3px solid #f59e0b; background:#fffbeb; border-radius:6px; padding:5px 8px; margin:4px 0; font-size:12.5px; }
+  .stk-antes{ color:var(--muted); }
+  .stk-pers td{ font-size:12.5px; vertical-align:middle; }
+  .stk-pers select{ font:inherit; font-size:12.5px; padding:5px 8px; border-radius:8px; border:1px solid var(--border); }
+  #stkm-motivo-f[hidden]{ display:none; }
+
   /* Atención al cliente › Registro de contactos (contactos.js) */
   .ct-aviso{ background:#fef3c7; color:#92400e; border-radius:10px; padding:8px 12px; margin:8px 0; font-size:13px; }
   .ct-carga{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px; margin:10px 0 14px; box-shadow:0 1px 2px rgba(0,0,0,.03); }
@@ -1339,6 +1364,7 @@
     <button class="viewtab" id="tab-pagos"><span class="vt-ico" aria-hidden="true">💳</span>Pagos</button>
     <button class="viewtab" id="tab-tesoreria"><span class="vt-ico" aria-hidden="true">🏦</span>Tesorería</button>
     <button class="viewtab" id="tab-day"><span class="vt-ico" aria-hidden="true">📅</span>Día</button>
+    <button class="viewtab" id="tab-stock"><span class="vt-ico" aria-hidden="true">📦</span>Stock de sucursales</button>
     <button class="viewtab" id="tab-dashboard"><span class="vt-ico" aria-hidden="true">📊</span>Dashboard</button>
     <button class="viewtab" id="tab-reclamos"><span class="vt-ico" aria-hidden="true">🧴</span>Reclamos de PT</button>
     <button class="viewtab" id="tab-ncpac"><span class="vt-ico" aria-hidden="true">📋</span>Acciones de mejora</button>
@@ -2015,6 +2041,32 @@
         <tbody id="pq-body"></tbody>
       </table>
     </div>
+  </div>
+
+  <div id="view-stock" hidden>
+    <div class="toolbar">
+      <div style="font-size:12.5px; color:var(--ink-2);">Logística › Stock de sucursales (RO-1901) · lo cargan las sucursales desde el fichaje; hasta las 10 h del día siguiente se corrige, después el día queda cerrado 🔒</div>
+    </div>
+    <div class="ct-aviso" id="stk-aviso" hidden></div>
+    <div class="stk-hoy" id="stk-hoy"></div>
+    <div class="compras-section-head">
+      <h3>Cargas <span class="prov-count" id="stk-count"></span></h3>
+      <div class="cal-acciones">
+        <button class="btn" id="stk-personal-btn" title="Qué empleados cargan el stock, de qué sucursal, y quién puede corregir días cerrados">👥 Personal</button>
+        <button class="btn" id="stk-listas-btn" title="Productos, mercadería y sucursales">⚙ Listas</button>
+        <button class="btn" id="stk-csv" title="Descargar lo filtrado">⬇ CSV</button>
+        <button class="btn primary" id="stk-nuevo">+ Nueva carga</button>
+      </div>
+    </div>
+    <div class="fbar" id="stk-fbar">
+      <label class="fbar-f"><span>Sucursal</span><select id="stk-f-suc" class="scope-select"></select></label>
+      <label class="fbar-f"><span>Mes</span><input type="month" id="stk-f-mes" class="ct-fecha-f"></label>
+      <label class="fbar-f"><span>Mercadería</span><select id="stk-f-con" class="scope-select"></select></label>
+      <label class="fbar-f stk-chk"><input type="checkbox" id="stk-todos"> Todos los productos</label>
+      <label class="fbar-f stk-chk"><input type="checkbox" id="stk-f-anul"> Ver anuladas</label>
+    </div>
+    <div class="day-wrap cal-wrap"><table class="day-table cal-table stk-table" id="stk-tabla"></table></div>
+    <div class="cq-nota">ⓘ Se ven solo los productos con algo cargado (tildá "Todos los productos" para verlos todos). ✎ = tiene correcciones (abrila para ver el historial: quién, cuándo, qué había y el motivo). 🔒 = día cerrado. Nada se borra: se anula con motivo.</div>
   </div>
 
   <div id="view-contactos" hidden>
@@ -3600,6 +3652,57 @@
   </div>
 </div>
 
+<div class="overlay" id="stk-overlay">
+  <div class="modal wide">
+    <h3 id="stkm-title">Stock</h3>
+    <div class="sub" id="stkm-sub"></div>
+    <div class="modal-scroll-body">
+      <div class="ct-grid">
+        <div class="field"><label for="stkm-suc">Sucursal</label><select id="stkm-suc"></select></div>
+        <div class="field"><label for="stkm-fecha">Fecha</label><input type="date" id="stkm-fecha"></div>
+        <div class="field"><label for="stkm-con">Mercadería</label><select id="stkm-con"></select></div>
+      </div>
+      <div class="stk-grid" id="stkm-grid"></div>
+      <div class="field"><label for="stkm-obs">Observaciones</label><input type="text" id="stkm-obs" maxlength="1000"></div>
+      <div class="field" id="stkm-motivo-f" hidden><label for="stkm-motivo">Motivo de la corrección <span class="fm-hint">día cerrado: queda en el historial</span></label><input type="text" id="stkm-motivo" maxlength="300"></div>
+      <div class="ct-msg" id="stkm-msg"></div>
+      <div class="ct-seg" id="stkm-hist" hidden></div>
+    </div>
+    <div class="modal-actions">
+      <div class="left"><button class="btn" id="stkm-cancel">Cerrar</button><button class="btn" id="stkm-anular" style="color:var(--danger);">Anular</button></div>
+      <button class="btn primary" id="stkm-save">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="stkp-overlay">
+  <div class="modal wide">
+    <h3>Personal de sucursales · stock</h3>
+    <div class="sub">Quién carga el stock desde el fichaje (y de qué sucursal), y quién puede corregir días ya cerrados. Los cambios se guardan solos.</div>
+    <div class="modal-scroll-body">
+      <input type="search" id="stkp-buscar" class="prov-search" placeholder="Buscar empleado, legajo o sector…" style="width:100%;margin-bottom:8px;">
+      <div id="stkp-lista"></div>
+    </div>
+    <div class="modal-actions"><div class="left"><button class="btn" id="stkp-cancel">Cerrar</button></div></div>
+  </div>
+</div>
+
+<div class="overlay" id="stkl-overlay">
+  <div class="modal wide">
+    <h3>Listas del stock</h3>
+    <div class="sub">Una por renglón. El orden es el de la pantalla de carga.</div>
+    <div class="modal-scroll-body">
+      <div class="ct-grid">
+        <div class="field"><label for="stkl-productos">Productos (códigos)</label><textarea id="stkl-productos" rows="14"></textarea></div>
+        <div class="field"><label for="stkl-conceptos">Mercadería</label><textarea id="stkl-conceptos" rows="14"></textarea></div>
+        <div class="field"><label for="stkl-sucursales">Sucursales</label><textarea id="stkl-sucursales" rows="14"></textarea></div>
+      </div>
+      <div class="ct-msg" id="stkl-msg"></div>
+    </div>
+    <div class="modal-actions"><div class="left"><button class="btn" id="stkl-cancel">Cancelar</button></div><button class="btn primary" id="stkl-save">Guardar</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="cts-overlay">
   <div class="modal wide" id="cts-modal">
     <h3>Sectores y avisos</h3>
@@ -3744,6 +3847,7 @@
 <script src="calidad-muestreo.js"></script>
 <script src="resumen-semanal.js"></script>
 <script src="contactos.js"></script>
+<script src="stock-sucursales.js"></script>
 <script src="compras-seguimiento.js"></script>
 <script src="tableros.js"></script>
 <script src="ayuda.js" defer></script>
