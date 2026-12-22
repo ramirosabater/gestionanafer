@@ -43,6 +43,8 @@ export default function App() {
   const [stock, setStock] = useState(null);
   // Entrando por el link "Reclamos y acciones de mejora" del ingreso de Gestión (?ir=calidad)
   const irCalidad = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ir") === "calidad";
+  // Entrando para cargar el stock de la sucursal (botón del ingreso o link ?ir=stock)
+  const [irStock, setIrStock] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ir") === "stock");
 
   // Cambio de PIN (desde el login)
   const [modoPin, setModoPin] = useState(false);
@@ -118,8 +120,9 @@ export default function App() {
     } catch { setStock(null); return null; } // la base todavía no tiene el stock de sucursales
   };
 
-  const ingresar = async () => {
+  const ingresar = async (paraStock = irStock) => {
     setErrorLogin(null);
+    if (paraStock !== irStock) setIrStock(paraStock);
     const nro = parseInt(legajo, 10);
     if (!nro) return setErrorLogin("Ingresá un número de legajo válido.");
     if (!pin || pin.length < 4) return setErrorLogin("Ingresá tu PIN (mínimo 4 dígitos).");
@@ -136,15 +139,16 @@ export default function App() {
         try { setConfig(await cargarConfig(sbGet)); } catch { /* usa defaults */ }
         await consultarEquipo(nro, pin);
         const cal = await consultarCalidad(nro, pin);
-        await consultarStock(nro, pin);
+        const stk = await consultarStock(nro, pin);
         setEmpleado(r.empleado);
         setPinAuth(pin);
         setTardanzas(r.tardanzas_periodo || 0);
         setACargo(r.a_cargo || 0);
         setAusenciasPend(r.ausencias_pendientes || 0);
         setDebeCambiar(!!r.debe_cambiar_pin);
-        setVista(irCalidad ? "calidad" : "fichaje");
-        if (irCalidad && !tieneCalidad(cal)) setMsg({ ok: false, texto: "No tenés permiso para cargar reclamos, el muestreo ni acciones de mejora. Pedíselo a Calidad." });
+        setVista(paraStock && stk ? "stock" : irCalidad ? "calidad" : "fichaje");
+        if (paraStock && !stk) setMsg({ ok: false, texto: "No cargás el stock de ninguna sucursal. Pedile a tu encargado que te asigne la sucursal en RR.HH. o en Gestión › Stock de sucursales › Personal." });
+        if (!paraStock && irCalidad && !tieneCalidad(cal)) setMsg({ ok: false, texto: "No tenés permiso para cargar reclamos, el muestreo ni acciones de mejora. Pedíselo a Calidad." });
         const hoy = Array.isArray(r.fichajes_hoy) ? r.fichajes_hoy : [];
         let rec = hoy;
         try {
@@ -200,7 +204,7 @@ export default function App() {
 
   const salir = () => {
     setEmpleado(null); setPinAuth(null); setLegajo(""); setPin("");
-    setEnTurno(false); setHistorial([]); setRecientes([]); setJornadaDeAyer(null); setMsg(null); setEquipo({ modo: "gps" }); setTardanzas(0); setACargo(0); setAusenciasPend(0); setDebeCambiar(false); setVista("fichaje"); setCalidad(null); setStock(null);
+    setEnTurno(false); setHistorial([]); setRecientes([]); setJornadaDeAyer(null); setMsg(null); setEquipo({ modo: "gps" }); setTardanzas(0); setACargo(0); setAusenciasPend(0); setDebeCambiar(false); setVista("fichaje"); setCalidad(null); setStock(null); setIrStock(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ir") === "stock");
   };
 
   const fichar = async () => {
@@ -256,8 +260,8 @@ export default function App() {
         <div className="w-full max-w-[380px] bg-[#ffffff] rounded-[28px] shadow-lg border border-[#e3e8ed] p-6">
           <div className="flex flex-col items-center text-center mb-6">
             <img src={LOGO} alt="ANAFER" className="h-12 mb-3" />
-            <h1 className="text-lg font-bold">{irCalidad ? "Reclamos y acciones de mejora" : "Identificate para fichar"}</h1>
-            <p className="text-[#94a1ab] text-sm mt-1">{irCalidad ? "Calidad · ingresá con tu legajo y tu PIN" : "Ingresá tu legajo y tu PIN"}</p>
+            <h1 className="text-lg font-bold">{irStock ? "Stock de la sucursal" : irCalidad ? "Reclamos y acciones de mejora" : "Identificate para fichar"}</h1>
+            <p className="text-[#94a1ab] text-sm mt-1">{irStock ? "Planilla de stock · ingresá con tu legajo y tu PIN" : irCalidad ? "Calidad · ingresá con tu legajo y tu PIN" : "Ingresá tu legajo y tu PIN"}</p>
           </div>
           <input value={legajo} onChange={(e) => setLegajo(e.target.value)} type="number" placeholder="Legajo"
             className="w-full bg-[#f1f4f7] border border-[#cfd6dd] rounded-xl px-4 py-3 text-center text-lg outline-none" />
@@ -265,10 +269,18 @@ export default function App() {
             onKeyDown={(e) => e.key === "Enter" && ingresar()}
             className="w-full mt-3 bg-[#f1f4f7] border border-[#cfd6dd] rounded-xl px-4 py-3 text-center text-lg tracking-[0.5em] outline-none" />
           {errorLogin && <p className="text-[#e5484d] text-sm mt-3">{errorLogin}</p>}
-          <button onClick={ingresar} disabled={buscando}
+          <button onClick={() => ingresar(irStock)} disabled={buscando}
             className="w-full mt-4 py-3 rounded-xl font-bold bg-[#e1251b] text-white disabled:opacity-50">
-            {buscando ? "Ingresando…" : "Continuar"}
+            {buscando ? "Ingresando…" : irStock ? "Ir a cargar el stock" : "Continuar"}
           </button>
+          {!irStock ? (
+            <button onClick={() => ingresar(true)} disabled={buscando} data-login-stock
+              className="w-full mt-2 py-2.5 rounded-xl font-bold text-sm bg-[#e8eef9] text-[#223c7e] border border-[#c7d4ef] disabled:opacity-50">
+              📦 Cargar stock de la sucursal
+            </button>
+          ) : (
+            <button onClick={() => setIrStock(false)} className="w-full mt-2 text-xs text-[#94a1ab] hover:text-[#5c6b78]">Solo quiero fichar</button>
+          )}
 
           {!modoPin ? (
             <button onClick={() => { setModoPin(true); setPinMsg(null); }}

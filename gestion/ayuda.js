@@ -44,7 +44,7 @@
         { t: "Sin sucursal elegida ves el <b>stock general</b> (todas las sucursales y los totales). Elegí una sucursal para ver su planilla del mes; desde Gestión también podés cargar un movimiento en el renglón amarillo.", foco: "#stk-f-suc" },
         { t: "La sucursal puede corregir lo de hoy y lo de ayer <b>hasta las 10 h</b>. Después el día queda <b>cerrado 🔒</b>: solo corrigen, contando el motivo, los empleados con el tilde \"Puede corregir\" y quien tiene este permiso en Editar (y los administradores)." },
         { t: "Cada corrección queda en el <b>historial</b> del movimiento (✎): quién, cuándo, qué había antes y por qué. Nada se borra: se anula con motivo.", foco: "#stk-tabla" },
-        { t: "En <b>👥 Personal</b> elegís qué empleado carga el stock de cada sucursal y quién puede corregir días cerrados. En <b>⚙ Listas</b>, los productos (con los nombres de la planilla 2027), los tipos de movimiento y las sucursales.", foco: "#stk-personal-btn" },
+        { t: "Los empleados con un local de sucursal asignado en RR.HH. cargan solos el stock de esa sucursal: en el ingreso del fichaje tienen el botón <b>📦 Cargar stock de la sucursal</b>. En <b>👥 Personal</b> podés cambiarles la sucursal, sacarles la carga o darle a alguien el permiso de corregir días cerrados. En <b>⚙ Listas</b>, los productos (con los nombres de la planilla 2027), los tipos de movimiento y las sucursales.", foco: "#stk-personal-btn" },
       ] },
       { titulo: "Planificar los viajes de FlotaPesada", pasos: [
         { t: "La grilla de <b>FlotaPesada</b> tiene los días del mes en filas y las rutas en columnas. Arriba ves cuántos viajes lleva cada camión en el mes.", ir: "#tab-grid", foco: "#view-grid" },

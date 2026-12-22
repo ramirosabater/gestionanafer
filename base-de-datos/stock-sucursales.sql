@@ -118,6 +118,9 @@ alter table public.empleados add column if not exists stock_carga boolean not nu
 alter table public.empleados add column if not exists stock_sucursal text not null default '';
 alter table public.empleados add column if not exists stock_corrige boolean not null default false;
 update public.empleados set stock_sucursal = 'Caleta Olivia' where stock_sucursal = 'Caleta';
+-- Los empleados de sucursal cargan solos el stock de su sucursal (la de su local asignado en RR.HH.);
+-- stock_no_carga = true cuando en Gestión › 👥 Personal se les sacó a propósito.
+alter table public.empleados add column if not exists stock_no_carga boolean not null default false;
 
 -- ---------- Día abierto / cerrado (hora argentina) ----------
 create or replace function public.stock_ahora() returns timestamp
@@ -227,22 +230,57 @@ end $$;
 revoke all on function public.stock__anular(text, text, text, text, boolean) from public, anon, authenticated;
 
 -- ---------- Fichaje (legajo + PIN) ----------
+-- Nombre "normalizado" para comparar el local de RR.HH. ("Sucursal KM 5", "Sucursal CALETA") con la lista de sucursales
+create or replace function public.stock__norm(p text) returns text language sql immutable as $$
+  select regexp_replace(regexp_replace(translate(lower(coalesce(p, '')), 'áéíóúüñ', 'aeiouun'), '^\s*(sucursal|suc\.?)\s*', ''), '[^a-z0-9]', '', 'g')
+$$;
+-- Sucursal del empleado por su local asignado (la primera que coincida con la lista), o ''
+create or replace function public.stock__sucursal_local(p_legajo integer) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare r text := '';
+begin
+  if to_regclass('public.locales') is null then return ''; end if;
+  execute $q$
+    select coalesce((select s.v from empleados e
+        cross join lateral jsonb_array_elements_text(coalesce(to_jsonb(e.locales_asignados), '[]'::jsonb)) with ordinality a(id, n)
+        join locales l on l.id::text = a.id
+        cross join lateral jsonb_array_elements_text(public.stock_lista('sucursales')) s(v)
+        where e.legajo = $1 and public.stock__norm(l.nombre) <> ''
+          and (public.stock__norm(s.v) = public.stock__norm(l.nombre)
+               or public.stock__norm(s.v) like public.stock__norm(l.nombre) || '%'
+               or public.stock__norm(l.nombre) like public.stock__norm(s.v) || '%')
+        order by a.n limit 1), '')$q$ into r using p_legajo;
+  return r;
+exception when undefined_column or undefined_table then return '';
+end $$;
+revoke all on function public.stock__sucursal_local(integer) from public, anon, authenticated;
+-- Sucursal con la que carga: la elegida en 👥 Personal o, si no se le sacó, la de su local
+create or replace function public.stock__sucursal(emp empleados) returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if coalesce(emp.stock_carga, false) and coalesce(emp.stock_sucursal, '') <> '' then return emp.stock_sucursal; end if;
+  if coalesce(emp.stock_no_carga, false) then return ''; end if;
+  return public.stock__sucursal_local(emp.legajo);
+end $$;
+revoke all on function public.stock__sucursal(empleados) from public, anon, authenticated;
+
 create or replace function public.stock_mis_permisos(p_legajo integer, p_pin text)
 returns json language plpgsql security definer set search_path to 'public', 'extensions' as $$
-declare emp empleados; hoy date := (public.stock_ahora())::date;
+declare emp empleados; suc text; hoy date := (public.stock_ahora())::date;
 begin
   select * into emp from empleados where legajo = p_legajo;
   if not found then return json_build_object('ok', false, 'motivo', 'no_existe'); end if;
   if emp.pin_hash is null or emp.pin_hash <> crypt(p_pin, emp.pin_hash) then return json_build_object('ok', false, 'motivo', 'pin_incorrecto'); end if;
-  if not coalesce(emp.stock_carga, false) or coalesce(emp.stock_sucursal, '') = '' then return json_build_object('ok', true, 'carga', false); end if;
-  return json_build_object('ok', true, 'carga', true, 'corrige', coalesce(emp.stock_corrige, false), 'sucursal', emp.stock_sucursal,
+  suc := public.stock__sucursal(emp);
+  if suc = '' then return json_build_object('ok', true, 'carga', false); end if;
+  return json_build_object('ok', true, 'carga', true, 'corrige', coalesce(emp.stock_corrige, false), 'sucursal', suc,
     'hoy', hoy, 'ayer_abierto', public.stock_dia_abierto(hoy - 1),
     'productos', public.stock_lista('productos'), 'movimientos', public.stock_lista('movimientos'),
-    'stock', public.stock__saldo(emp.stock_sucursal),
+    'stock', public.stock__saldo(suc),
     'cargas', (select coalesce(json_agg(json_build_object('id', s.id, 'fecha', s.fecha, 'concepto', s.concepto, 'referencia', s.referencia, 'cantidades', s.cantidades,
         'observaciones', s.observaciones, 'creado_por', s.creado_por, 'modificado', s.modificado_en is not null,
         'abierto', public.stock_dia_abierto(s.fecha)) order by s.fecha, s.creado_en), '[]'::json)
-      from stock_cargas s where s.sucursal = emp.stock_sucursal and s.anulado_en is null and s.fecha >= hoy - 10));
+      from stock_cargas s where s.sucursal = suc and s.anulado_en is null and s.fecha >= hoy - 10));
 end $$;
 
 drop function if exists public.stock_guardar(integer, text, text, date, text, jsonb, text, text);
@@ -252,8 +290,8 @@ declare emp empleados;
 begin
   select * into emp from empleados where legajo = p_legajo;
   if not found or emp.pin_hash is null or emp.pin_hash <> crypt(p_pin, emp.pin_hash) then return json_build_object('ok', false, 'motivo', 'pin_incorrecto'); end if;
-  if not coalesce(emp.stock_carga, false) or coalesce(emp.stock_sucursal, '') = '' then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
-  return public.stock__guardar(p_id, emp.stock_sucursal, p_fecha, p_concepto, p_referencia, p_cantidades, p_obs, p_motivo,
+  if public.stock__sucursal(emp) = '' then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
+  return public.stock__guardar(p_id, public.stock__sucursal(emp), p_fecha, p_concepto, p_referencia, p_cantidades, p_obs, p_motivo,
     'Legajo ' || emp.legajo || ' · ' || coalesce(emp.apellido, '') || ', ' || coalesce(emp.nombre, ''), emp.legajo, coalesce(emp.stock_corrige, false));
 end $$;
 
@@ -263,9 +301,9 @@ declare emp empleados;
 begin
   select * into emp from empleados where legajo = p_legajo;
   if not found or emp.pin_hash is null or emp.pin_hash <> crypt(p_pin, emp.pin_hash) then return json_build_object('ok', false, 'motivo', 'pin_incorrecto'); end if;
-  if not coalesce(emp.stock_carga, false) then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
+  if public.stock__sucursal(emp) = '' then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
   return public.stock__anular(p_id, p_motivo, 'Legajo ' || emp.legajo || ' · ' || coalesce(emp.apellido, '') || ', ' || coalesce(emp.nombre, ''),
-    emp.stock_sucursal, coalesce(emp.stock_corrige, false));
+    public.stock__sucursal(emp), coalesce(emp.stock_corrige, false));
 end $$;
 revoke all on function public.stock_mis_permisos(integer, text) from public;
 revoke all on function public.stock_guardar(integer, text, text, date, text, text, jsonb, text, text) from public;
@@ -294,16 +332,18 @@ returns json language plpgsql stable security definer set search_path = public a
 begin
   if not public.puede_ver('{stock}'::text[]) then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
   return json_build_object('ok', true, 'empleados', (select coalesce(json_agg(row_to_json(x) order by x.apellido, x.nombre), '[]'::json) from (
-    select legajo, apellido, nombre, sector, coalesce(stock_carga, false) as stock_carga, coalesce(stock_sucursal, '') as stock_sucursal,
-           coalesce(stock_corrige, false) as stock_corrige
-    from empleados where activo is not false) x));
+    select e.legajo, e.apellido, e.nombre, e.sector, public.stock__sucursal(e) <> '' as stock_carga, public.stock__sucursal(e) as stock_sucursal,
+           coalesce(e.stock_corrige, false) as stock_corrige,
+           not (coalesce(e.stock_carga, false) and coalesce(e.stock_sucursal, '') <> '') and public.stock__sucursal(e) <> '' as por_local
+    from empleados e where e.activo is not false) x));
 end $$;
 create or replace function public.stock_set_personal(p_legajo integer, p_carga boolean, p_sucursal text, p_corrige boolean)
 returns json language plpgsql security definer set search_path = public as $$
 begin
   if not public.puede_editar('{stock}'::text[]) then return json_build_object('ok', false, 'motivo', 'sin_permiso'); end if;
   if coalesce(p_carga, false) and not (public.stock_lista('sucursales') ? coalesce(p_sucursal, '')) then return json_build_object('ok', false, 'motivo', 'sucursal'); end if;
-  update empleados set stock_carga = coalesce(p_carga, false), stock_sucursal = coalesce(p_sucursal, ''), stock_corrige = coalesce(p_corrige, false)
+  update empleados set stock_carga = coalesce(p_carga, false), stock_sucursal = case when coalesce(p_carga, false) then coalesce(p_sucursal, '') else '' end,
+    stock_corrige = coalesce(p_carga, false) and coalesce(p_corrige, false), stock_no_carga = not coalesce(p_carga, false)
   where legajo = p_legajo;
   if not found then return json_build_object('ok', false, 'motivo', 'no_existe'); end if;
   return json_build_object('ok', true);

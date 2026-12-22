@@ -11,7 +11,7 @@ const dias = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return i
 const PRODUCTOS = ["S1500", "B20A", "B12A", "DFC"];
 
 // ---------- Fichaje ----------
-async function fichaje(page, permisos, respuestas = {}) {
+async function fichaje(page, permisos, respuestas = {}, op = {}) {
   const llamadas = [];
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
     const req = r.request(), url = new URL(req.url());
@@ -29,6 +29,7 @@ async function fichaje(page, permisos, respuestas = {}) {
     }
     return json([]);
   });
+  if (op.sinEntrar) return llamadas;
   await page.goto("/fichaje/");
   await page.getByPlaceholder("Legajo").fill("397");
   await page.getByPlaceholder("PIN").first().fill("1234");
@@ -210,4 +211,26 @@ test("Gestión: con permiso Ver se mira pero no se corrige", async ({ page }) =>
   await expect(page.locator("#stkm-save")).toBeHidden();
   await expect(page.locator('#stkm-grid [data-prod="B20A"]')).toBeDisabled();
   expect(errores).toEqual([]);
+});
+
+test("fichaje: desde el ingreso, \"Cargar stock de la sucursal\" entra directo a la planilla", async ({ page }) => {
+  const llamadas = await fichaje(page, permisos(), {}, { sinEntrar: true });
+  await page.goto("/fichaje/");
+  await page.getByPlaceholder("Legajo").fill("397");
+  await page.getByPlaceholder("PIN").first().fill("1234");
+  await page.click("[data-login-stock]");
+  await expect(page.locator("[data-stock-sucursal]")).toHaveText("KM5");
+  await expect(page.locator("[data-stock-planilla]")).toBeVisible();
+  expect(llamadas.some((x) => x[0] === "stock_mis_permisos")).toBe(true);
+});
+
+test("fichaje: con el link ?ir=stock y sin sucursal asignada, avisa y queda en el fichaje", async ({ page }) => {
+  await fichaje(page, { ok: true, carga: false }, {}, { sinEntrar: true });
+  await page.goto("/fichaje/?ir=stock");
+  await expect(page.getByRole("heading", { name: "Stock de la sucursal" })).toBeVisible();
+  await page.getByPlaceholder("Legajo").fill("397");
+  await page.getByPlaceholder("PIN").first().fill("1234");
+  await page.getByPlaceholder("PIN").first().press("Enter");
+  await expect(page.getByText("No cargás el stock de ninguna sucursal")).toBeVisible();
+  await expect(page.locator("[data-btn-stock]")).toHaveCount(0);
 });

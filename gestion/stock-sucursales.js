@@ -307,7 +307,7 @@
       .sort(function (a, c) { return (c.stock_carga - a.stock_carga) || (a.apellido < c.apellido ? -1 : 1); });
     $('stkp-lista').innerHTML = '<table class="day-table stk-pers"><thead><tr><th>Empleado</th><th>Carga el stock de</th><th>Corrige días cerrados</th></tr></thead><tbody>' + l.map(function (e) {
       return '<tr data-leg="' + e.legajo + '"><td><b>' + esc(e.apellido + ', ' + e.nombre) + '</b><small class="ct-sub">Legajo ' + e.legajo + (e.sector ? ' · ' + esc(e.sector) : '') + '</small></td>' +
-        '<td><select class="stkp-suc"><option value="">— no carga —</option>' + sucs.map(function (s) { return '<option' + (e.stock_carga && e.stock_sucursal === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></td>' +
+        '<td>' + (e.por_local ? '<small class="ct-sub" title="Sale de su local asignado en RR.HH. Si le cambiás algo, queda fijo.">por su local de RR.HH.</small>' : '') + '<select class="stkp-suc"><option value="">— no carga —</option>' + sucs.map(function (s) { return '<option' + (e.stock_carga && e.stock_sucursal === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></td>' +
         '<td><label class="cts-act"><input type="checkbox" class="stkp-cor"' + (e.stock_corrige ? ' checked' : '') + (e.stock_carga ? '' : ' disabled') + '> Puede corregir</label></td></tr>';
     }).join('') + '</tbody></table>';
   }
