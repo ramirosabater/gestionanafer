@@ -296,3 +296,67 @@ test("recepción parcial protegida: lo completo se bloquea, no se pasa de lo que
   expect(r.items.map((x) => x.recibido)).toEqual([0, 1]);
   expect(errores).toEqual([]);
 });
+
+test("Depósito registra lo que llegó (sin ver importes) y Compras le da el visto final", async ({ page, context }) => {
+  const OC = { id: "oc_2", numero: 2, proveedor_id: "bien", fecha: "2026-09-20", descripcion: "SC-0001", monto: 98765, estado: "aprobada",
+    items: [{ item_id: "it_a", solicitud_id: "sol_1", descripcion: "Guantes de nitrilo", cantidad: 10, unidad: "Caja", precio: 5 }] };
+  const sol = { ...SOL, items: [{ ...SOL.items[0], proveedor_id: "bien", oc_id: "oc_2" }] };
+  const db = baseDePrueba({ ...datosCompras({ facturas: [] }), solicitudes_compra: [], recepciones: [] });
+  db.ordenes_compra = []; db.proveedores = []; // la base no se las muestra a Depósito
+  db.__rpc = { ordenes_para_recepcion: [{ id: "oc_2", numero: 2, proveedor_id: "bien", proveedor: "Ferretería SA", fecha: "2026-09-20", descripcion: "SC-0001", estado: "aprobada", items: OC.items, entrega_prevista: null, anulado_en: null }] };
+  db.__cuentas["deposito@anafer.test"] = "clave123";
+  db.app_config[0].roles.push({ id: "deposito", nombre: "Depósito", manageAccess: false, permisos: { ...OCULTO, solicitudes: "oculta", recepciones: "editar" } });
+  db.usuarios.push({ email: "deposito@anafer.test", activo: true, perfil: "deposito" });
+  const errores = await abrirGestion(page, db, { email: "deposito@anafer.test" });
+  await expect(page.locator("#rc-nueva")).toBeVisible();
+  await expect(page.locator("#sc-table")).toBeHidden();
+  await expect(page.locator('#subtabs-solicitudes .stabbtn[data-sub="seguimiento"]')).toBeHidden();
+  await expect(page.locator("#tab-compras")).toBeHidden();
+  await page.click("#rc-nueva");
+  await page.selectOption("#rec-oc", "oc_2");
+  await expect(page.locator("#rec-oc")).toContainText("Ferretería SA");
+  await expect(page.locator("#rec-cierra-box")).toBeHidden();
+  await page.locator("#rec-items .r-cant").fill("6");
+  await page.click("#rec-save");
+  await expect(page.locator("#toast")).toContainText("Compras le tiene que dar el visto final");
+  const r = (await ultima(page, "recepciones")).pop();
+  expect([r.estado, r.cierra, r.cargado_por, r.visto_por, r.items[0].recibido]).toEqual(["por_confirmar", false, "deposito@anafer.test", undefined, 6]);
+  expect(await escrituras(page, "ordenes_compra")).toEqual([]);
+  await expect(page.locator("#rc-body")).toContainText("Por confirmar");
+  // lo que ya cargó no se puede cargar dos veces, y no puede confirmar ni anular
+  await page.click("#rc-nueva");
+  await page.selectOption("#rec-oc", "oc_2");
+  await expect(page.locator("#rec-items .r-cant")).toHaveValue("4");
+  await expect(page.locator("#rec-items")).toContainText("6 por confirmar");
+  await page.click("#rec-cancel");
+  await page.locator("#rc-body tr").first().click();
+  await expect(page.locator("#rec-visto")).toBeHidden();
+  await expect(page.locator("#rec-anular")).toBeHidden();
+  expect(errores).toEqual([]);
+
+  // Compras
+  const p2 = await context.newPage();
+  const err2 = await abrirGestion(p2, baseDePrueba({ ...datosCompras({ ordenes_compra: [OC], facturas: [] }), solicitudes_compra: [sol], recepciones: [r] }), { email: "compras@anafer.test" });
+  await p2.click("#tab-solicitudes");
+  await p2.click('#subtabs-solicitudes .stabbtn[data-sub="solicitudes"]');
+  const fila = p2.locator("#sc-body tr", { hasText: "SC-0001" });
+  await expect(fila).toContainText("Comprada");
+  await expect(fila).toContainText("falta el visto de Compras");
+  await expect(p2.locator('#subtabs-solicitudes .stabbtn[data-sub="recepciones"]')).toContainText("(1)");
+  await p2.click('#subtabs-solicitudes .stabbtn[data-sub="recepciones"]');
+  await expect(p2.locator("#rc-pendientes")).toContainText("1 recepción espera el visto final");
+  await p2.locator("#rc-body tr").first().click();
+  await expect(p2.locator("#rec-resumen")).toContainText("todavía falta 4");
+  await p2.screenshot({ path: "test-results/visto.png" });
+  await p2.check("#rec-cierra");
+  await p2.click("#rec-visto");
+  await expect(p2.locator("#toast")).toContainText("por qué no va a llegar");
+  await p2.fill("#rec-visto-nota", "El proveedor no tiene más");
+  await p2.click("#rec-visto");
+  await expect(p2.locator("#toast")).toContainText("quedó recibida");
+  const v = (await ultima(p2, "recepciones")).pop();
+  expect([v.id, v.estado, v.cierra, v.visto_por, v.visto_nota]).toEqual([r.id, "confirmada", true, "compras@anafer.test", "El proveedor no tiene más"]);
+  expect((await ultima(p2, "ordenes_compra")).pop().estado).toBe("recibida");
+  await expect(p2.locator("#rc-pendientes")).toBeHidden();
+  expect(err2).toEqual([]);
+});

@@ -29,7 +29,7 @@
   };
   var ABIERTAS = ['pendiente', 'cotizando', 'en_compra', 'comprada', 'en_camino', 'demorado', 'parcial'];
 
-  var S = { sol: [], rec: [], cargado: false, cargando: null, ultima: 0, sinTablas: false, suscripto: false,
+  var S = { sol: [], rec: [], ocs: null, provs: {}, colVisto: true, cargado: false, cargando: null, ultima: 0, sinTablas: false, suscripto: false,
     editSol: null, editRec: null, recArchivos: [],
     f: { estado: 'abiertas', sector: '', mias: null, q: '' } };
 
@@ -48,11 +48,17 @@
   function recLabel(r) { return 'REC-' + String(r.numero || 0).padStart(4, '0'); }
   function puedeCargar() { return G.canEdit('solicitudes') || G.canEdit('compras'); }
   function esCompras() { return G.canEdit('compras'); }
+  // Depósito registra lo que llega; Compras da el visto final
+  function puedeRecibir() { return esCompras() || G.canEdit('recepciones'); }
+  // Sin permiso de Administración (Depósito, jefes de sector) las órdenes de
+  // compra vienen de ordenes_para_recepcion(): sin importes.
+  function veOCs() { return ['compras', 'pagos', 'tesoreria', 'tableros'].some(function (t) { return G.tabPermiso(t) !== 'oculta'; }); }
+  function provNom(id) { return !veOCs() && S.provs[id] ? S.provs[id] : G.proveedorNombre(id); }
   function usuario() { return String(G.usuario() || '').toLowerCase(); }
   function quienCorto(e) { return String(e || '').split('@')[0] || '—'; }
 
   // ---------------- Datos ----------------
-  function ocs() { return G.datos().ordenesCompra || []; }
+  function ocs() { return (!veOCs() && S.ocs) || G.datos().ordenesCompra || []; }
   function ocById(id) { return id ? ocs().find(function (o) { return o.id === id; }) || null : null; }
   function ocVigente(o) { return !!o && !G.esAnulado(o) && o.estado !== 'anulada'; }
   function facturasDeOC(ocId) {
@@ -70,12 +76,22 @@
     if (!sb()) return Promise.resolve();
     if (S.cargando) return S.cargando;
     if (!force && S.cargado && Date.now() - S.ultima < 30000) return Promise.resolve();
-    S.cargando = Promise.all([G.fetchAllRows('solicitudes_compra'), G.fetchAllRows('recepciones')]).then(function (rs) {
+    S.cargando = Promise.all([G.fetchAllRows('solicitudes_compra'), G.fetchAllRows('recepciones'),
+      Promise.resolve(sb().from('recepciones').select('visto_en').limit(1)),
+      veOCs() ? null : Promise.resolve(sb().rpc('ordenes_para_recepcion'))]).then(function (rs) {
       S.cargando = null;
       if (rs[0].error || rs[1].error) { S.sinTablas = true; S.cargado = true; render(); return; }
       S.sinTablas = false;
       S.sol = (rs[0].data || []).map(normSol);
       S.rec = (rs[1].data || []).map(normRec);
+      S.colVisto = !(rs[2] && rs[2].error);   // recepciones-deposito.sql corrido
+      if (rs[3] && !rs[3].error && Array.isArray(rs[3].data)) {
+        S.ocs = rs[3].data.map(function (o) {
+          if (o.proveedor_id) S.provs[o.proveedor_id] = o.proveedor || '—';
+          return { id: o.id, numero: o.numero || 0, proveedorId: o.proveedor_id || '', fecha: o.fecha || '', descripcion: o.descripcion || '', monto: 0, estado: o.estado || 'pendiente',
+            items: Array.isArray(o.items) ? o.items : [], entregaPrevista: o.entrega_prevista || '', anuladoEn: o.anulado_en || '' };
+        });
+      }
       S.cargado = true; S.ultima = Date.now();
       suscribir();
       render();
@@ -101,11 +117,14 @@
   }
 
   // ---------------- Recepciones de una orden ----------------
-  function recepcionesDeOC(ocId) { return S.rec.filter(function (r) { return vigente(r) && r.oc_id === ocId; }); }
+  // Solo cuentan las que ya tienen el visto final de Compras
+  function porConfirmar(r) { return vigente(r) && r.estado === 'por_confirmar'; }
+  function recepcionesDeOC(ocId) { return S.rec.filter(function (r) { return vigente(r) && !porConfirmar(r) && r.oc_id === ocId; }); }
+  function pendientesDeOC(ocId) { return S.rec.filter(function (r) { return porConfirmar(r) && r.oc_id === ocId; }); }
   // Lo recibido de un ítem de la OC (por id del ítem, o por descripción en las órdenes viejas)
-  function recibidoItem(ocId, it) {
+  function recibidoItem(ocId, it, pendientes) {
     var tot = 0;
-    recepcionesDeOC(ocId).forEach(function (r) {
+    (pendientes ? pendientesDeOC(ocId) : recepcionesDeOC(ocId)).forEach(function (r) {
       r.items.forEach(function (x) {
         var mismo = it.item_id ? x.item_id === it.item_id : (!x.item_id && String(x.descripcion || '').trim().toLowerCase() === String(it.descripcion || '').trim().toLowerCase());
         if (mismo) tot += Number(x.recibido) || 0;
@@ -142,6 +161,7 @@
     var t = '';
     if (rc.estado === 'parcial') t = '📦 recepción parcial';
     else if (rc.estado === 'completa' && o.estado !== 'recibida') t = '📦 recibida ' + fmtFechaCorta(rc.fecha);
+    if (pendientesDeOC(o.id).length) t += (t ? ' · ' : '') + '⏳ recepción por confirmar';
     if (rc.difs) t += (t ? ' · ' : '') + '⚠ con diferencias';
     if (rc.estado !== 'completa' && o.entregaPrevista && o.entregaPrevista < hoy()) t += (t ? ' · ' : '') + '⏰ debía llegar ' + fmtFechaCorta(o.entregaPrevista);
     var sols = solicitudesDeOC(o.id);
@@ -198,7 +218,9 @@
   function badgeEstado(s) {
     var e = estadoSol(s), d = demora(s);
     return '<span class="oc-badge ' + e + '">' + ESTADOS[e] + '</span>' + (!d ? '' : d.desde ? '<span class="oc-badge demorada" title="Atrasada desde el ' + fmtFecha(d.desde) + '">⏰ ' + d.dias + ' día' + (d.dias === 1 ? '' : 's') + '</span>'
-      : e !== 'demorado' ? '<span class="oc-badge demorada" title="Compras la marcó demorada">⏰ demorada</span>' : '');
+      : e !== 'demorado' ? '<span class="oc-badge demorada" title="Compras la marcó demorada">⏰ demorada</span>' : '')
+      + (vigente(s) && s.items.some(function (it) { return it.oc_id && pendientesDeOC(it.oc_id).some(function (r) { return r.items.some(function (x) { return x.item_id === it.id && Number(x.recibido) > 0; }); }); })
+        ? '<span class="sc-sub">⏳ llegó, falta el visto de Compras</span>' : '');
   }
   // Opciones de "Estado" al gestionar: solo las que tienen efecto. La primera,
   // cuando ya hay órdenes o recepciones, es el estado que se calcula solo.
@@ -225,7 +247,7 @@
     itemsVig(s).forEach(function (it) {
       var o = ocById(it.oc_id);
       var pid = (o && o.proveedorId) || it.proveedor_id;
-      if (pid) { var n = G.proveedorNombre(pid); if (provs.indexOf(n) === -1) provs.push(n); }
+      if (pid) { var n = provNom(pid); if (provs.indexOf(n) === -1) provs.push(n); }
       if (o && ocVigente(o)) { var l = G.ocNumeroLabel(o.numero); if (oclist.indexOf(l) === -1) oclist.push(l); }
     });
     return { provs: provs, ocs: oclist };
@@ -404,7 +426,7 @@
             it.articulo_id = a.id; it.descripcion = a.descripcion; it.unidad = a.unidad || 'Unidad';
             // Si el artículo lo vende un solo proveedor, Compras ya lo tiene propuesto
             if (cambio && esCompras() && !it.proveedor_id && (a.proveedores || []).length === 1) {
-              it.proveedor_id = a.proveedores[0]; it.__prov = G.proveedorNombre(a.proveedores[0]);
+              it.proveedor_id = a.proveedores[0]; it.__prov = provNom(a.proveedores[0]);
               var ip = tr.querySelector('.i-prov'); if (ip) ip.value = it.__prov;
             }
           } else { it.articulo_id = ''; it.descripcion = ''; }
@@ -413,7 +435,7 @@
         }
         it.cantidad = numIn(tr.querySelector('.i-cant').value);
         var u = tr.querySelector('.i-unidad'); if (u) it.unidad = u.value;
-        var pv = tr.querySelector('.i-prov'); if (pv && pv.value.trim() !== G.proveedorNombre(it.proveedor_id)) it.__prov = pv.value.trim();
+        var pv = tr.querySelector('.i-prov'); if (pv && pv.value.trim() !== provNom(it.proveedor_id)) it.__prov = pv.value.trim();
       }
       tr.querySelectorAll('input,select').forEach(function (el) { el.addEventListener('change', leer); });
       var dsel = tr.querySelector('select.i-desc');
@@ -544,7 +566,7 @@
         };
         G.guardarOC(o);
         its.forEach(function (it) { it.oc_id = o.id; });
-        hechas.push(G.ocNumeroLabel(numero) + ' (' + G.proveedorNombre(pid) + ')');
+        hechas.push(G.ocNumeroLabel(numero) + ' (' + provNom(pid) + ')');
       });
       if (!e.gestiona) e.gestiona = G.usuario() || '';
       return persistirSol(e).then(function () {
@@ -573,7 +595,7 @@
     var est = estadoSol(e);
     var filas = e.items.map(function (it) {
       var inf = itemInfo(it);
-      return [esc(it.descripcion), fmtCant(it.cantidad), esc(it.unidad || ''), esc(it.proveedor_id ? G.proveedorNombre(it.proveedor_id) : '—'),
+      return [esc(it.descripcion), fmtCant(it.cantidad), esc(it.unidad || ''), esc(it.proveedor_id ? provNom(it.proveedor_id) : '—'),
         inf.oc ? G.ocNumeroLabel(inf.oc.numero) : '—', inf.oc ? fmtCant(inf.recibido) : '—'];
     });
     G.imprimirDocumento({
@@ -596,16 +618,19 @@
   function abrirRec(id, ocId) {
     if (S.sinTablas) { toast('Para registrar recepciones falta correr base-de-datos/seguimiento-compras.sql en Supabase.', 7000); return; }
     var r = id ? S.rec.find(function (x) { return x.id === id; }) : null;
-    if (!r && !esCompras()) return;
+    if (!r && !puedeRecibir()) return;
+    if (!r && !esCompras() && !S.colVisto) { toast('Para que Depósito registre recepciones falta correr base-de-datos/recepciones-deposito.sql en Supabase.', 7000); return; }
     S.editRec = r ? JSON.parse(JSON.stringify(r)) : { id: null, numero: 0, fecha: hoy(), oc_id: ocId || '', remito: '', items: [], con_diferencias: false, cierra: false, observaciones: '', recibido_por: G.usuario() || '', archivos: [] };
-    var e = S.editRec, nueva = !r;
+    var e = S.editRec, nueva = !r, visto = !nueva && porConfirmar(e) && esCompras();
     S.recArchivos = [];
     $('rec-title').textContent = nueva ? 'Registrar recepción' : 'Recepción ' + recLabel(e);
-    $('rec-sub').textContent = nueva ? 'Lo que llegó de la orden de compra' : 'Registrada por ' + (e.recibido_por || '—') + (vigente(e) ? '' : ' · ' + G.anulacionTexto({ anuladoEn: e.anulado_en, anuladoPor: e.anulado_por, motivoAnulacion: e.motivo_anulacion }));
+    $('rec-sub').textContent = nueva ? (esCompras() ? 'Lo que llegó de la orden de compra' : 'Contá lo que llegó. Queda por confirmar hasta que Compras le dé el visto final.')
+      : 'Recibió ' + (e.recibido_por || '—') + (e.cargado_por && e.cargado_por !== e.recibido_por ? ' · la cargó ' + e.cargado_por : '')
+      + (porConfirmar(e) ? ' · ⏳ falta el visto final de Compras' : e.visto_por ? ' · visto final de ' + e.visto_por + (e.visto_en ? ' el ' + fmtFecha(e.visto_en) : '') : '') + (vigente(e) ? '' : ' · ' + G.anulacionTexto({ anuladoEn: e.anulado_en, anuladoPor: e.anulado_por, motivoAnulacion: e.motivo_anulacion }));
     var sel = $('rec-oc');
     var lista = nueva ? ocsParaRecibir(e.oc_id) : [ocById(e.oc_id)].filter(Boolean);
     sel.innerHTML = (nueva ? '<option value="">Elegí la orden de compra…</option>' : '') + lista.map(function (o) {
-      return '<option value="' + esc(o.id) + '">' + G.ocNumeroLabel(o.numero) + ' · ' + esc(G.proveedorNombre(o.proveedorId)) + ' · ' + fmtFechaCorta(o.fecha) + '</option>';
+      return '<option value="' + esc(o.id) + '">' + G.ocNumeroLabel(o.numero) + ' · ' + esc(provNom(o.proveedorId)) + ' · ' + fmtFechaCorta(o.fecha) + '</option>';
     }).join('');
     sel.value = e.oc_id || '';
     $('rec-fecha').value = e.fecha || hoy();
@@ -616,6 +641,13 @@
     $('rec-archivo').value = '';
     ['rec-oc', 'rec-fecha', 'rec-remito', 'rec-recibio', 'rec-difs', 'rec-cierra', 'rec-obs', 'rec-archivo'].forEach(function (k) { $(k).disabled = !nueva; });
     $('rec-save').style.display = nueva ? '' : 'none';
+    $('rec-save').textContent = esCompras() ? 'Guardar recepción' : 'Enviar a Compras';
+    $('rec-visto').style.display = visto ? '' : 'none';
+    // Dar la orden por completa lo decide Compras
+    $('rec-cierra-box').hidden = !esCompras() && !e.cierra;
+    $('rec-visto-box').hidden = !visto && !e.visto_nota;
+    $('rec-visto-nota').disabled = !visto;
+    $('rec-visto-nota').value = e.visto_nota || '';
     $('rec-anular').style.display = !nueva && vigente(e) && esCompras() ? '' : 'none';
     renderArchivosRec();
     // Abierta desde la orden: esa orden queda fija
@@ -642,10 +674,10 @@
     if (!o) { tb.innerHTML = '<tr><td colspan="6" class="sg-vacio">Elegí la orden de compra.</td></tr>'; $('rec-resumen').textContent = ''; return; }
     var rc = ocRecepcion(o);
     var conItems = rc.items.length > 0;
-    $('rec-cierra').checked = !conItems;
+    $('rec-cierra').checked = !conItems && esCompras();
     $('rec-difs').checked = false;
     var filas = conItems ? rc.items.map(function (it) {
-      return { item_id: it.item_id || '', solicitud_id: it.solicitud_id || '', descripcion: it.descripcion, unidad: it.unidad || '', pedido: Number(it.cantidad) || 0, ya: it.recibido, fijo: true };
+      return { item_id: it.item_id || '', solicitud_id: it.solicitud_id || '', descripcion: it.descripcion, unidad: it.unidad || '', pedido: Number(it.cantidad) || 0, ya: it.recibido + recibidoItem(o.id, it, true), pend: recibidoItem(o.id, it, true), fijo: true };
     }) : [{ item_id: '', solicitud_id: '', descripcion: o.descripcion || '', unidad: '', pedido: null, ya: 0, fijo: false }];
     S.recFilas = filas;
     function fila(x) {
@@ -653,7 +685,7 @@
       var falta = x.pedido == null ? '' : Math.max(0, x.pedido - x.ya);
       tr.innerHTML = '<td class="d">' + (x.fijo ? esc(x.descripcion) + (x.unidad && x.unidad !== 'Unidad' ? ' <span class="sc-sub">' + esc(x.unidad) + '</span>' : '') : '<input type="text" class="r-desc" value="' + esc(x.descripcion) + '" placeholder="Qué llegó">') + '</td>'
         + '<td class="n">' + (x.pedido == null ? '—' : fmtCant(x.pedido)) + '</td>'
-        + '<td class="n">' + (x.fijo ? fmtCant(x.ya) : '—') + '</td>'
+        + '<td class="n">' + (x.fijo ? fmtCant(x.ya) + (x.pend ? '<span class="sc-sub">' + fmtCant(x.pend) + ' por confirmar</span>' : '') : '—') + '</td>'
         + '<td class="n">' + (x.pedido == null ? '—' : falta ? '<b>' + fmtCant(falta) + '</b>' : '✔') + '</td>'
         + '<td class="n"><input type="text" class="q r-cant" inputmode="decimal" value="' + (falta === '' ? '' : esc(fmtCant(falta))) + '"></td>'
         + '<td><input type="text" class="r-nota" placeholder="(opcional)"></td>';
@@ -703,7 +735,7 @@
     if (!filas.length || filas[0].pedido == null) { box.textContent = $('rec-cierra').checked ? 'La orden queda recibida.' : 'La orden queda con recepción parcial.'; return; }
     var faltan = filas.filter(function (x) { return x.ya + x.recibido < x.pedido - 1e-9; });
     var demas = filas.filter(function (x) { return x.ya + x.recibido > x.pedido + 1e-9; });
-    box.innerHTML = $('rec-cierra').checked || !faltan.length ? '✔ Con esto la orden queda <b>recibida completa</b>.' + (faltan.length ? ' Lo que falta no va a llegar.' : '')
+    box.innerHTML = $('rec-cierra').checked || !faltan.length ? (esCompras() ? '✔ Con esto la orden queda <b>recibida completa</b>.' : '✔ Llegó <b>todo lo que faltaba</b>. Falta el visto final de Compras.') + (faltan.length ? ' Lo que falta no va a llegar.' : '')
       : '📦 Queda <b>parcial</b>: falta ' + faltan.map(function (x) { return fmtCant(x.pedido - x.ya - x.recibido) + ' ' + esc(x.descripcion); }).join(', ') + '.';
     if (demas.length) box.innerHTML += ' <span style="color:var(--danger)">⚠ Es más de lo que falta: ' + demas.map(function (x) { return esc(x.descripcion); }).join(', ') + '.' + ($('rec-difs').checked ? '' : ' Si de verdad llegó de más, tildá "Vino con diferencias".') + '</span>';
   }
@@ -711,9 +743,22 @@
     var e = S.editRec, tb = $('rec-items').querySelector('tbody');
     $('rec-add').hidden = true;
     $('rec-cierra').checked = !!e.cierra;
+    var pend = porConfirmar(e);
+    var ya = function (x) { return recibidoItem(e.oc_id, x); };
     tb.innerHTML = e.items.map(function (x) {
-      return '<tr><td class="d">' + esc(x.descripcion) + '</td><td class="n">' + (x.pedido == null ? '—' : fmtCant(x.pedido)) + '</td><td class="n">—</td><td class="n">—</td><td class="n"><b>' + fmtCant(x.recibido) + '</b></td><td>' + esc(x.nota || '') + '</td></tr>';
+      return '<tr><td class="d">' + esc(x.descripcion) + '</td><td class="n">' + (x.pedido == null ? '—' : fmtCant(x.pedido)) + '</td><td class="n">' + (pend && x.pedido != null ? fmtCant(ya(x)) : '—') + '</td><td class="n">' + (pend && x.pedido != null ? fmtCant(Math.max(0, x.pedido - ya(x))) : '—') + '</td><td class="n"><b>' + fmtCant(x.recibido) + '</b></td><td>' + esc(x.nota || '') + '</td></tr>';
     }).join('');
+    if (pend) {
+      var demas = e.items.filter(function (x) { return x.pedido != null && ya(x) + Number(x.recibido) > x.pedido + 1e-9; });
+      var faltan = e.items.filter(function (x) { return x.pedido != null && ya(x) + Number(x.recibido) < x.pedido - 1e-9; });
+      $('rec-cierra').disabled = !esCompras() || !(faltan.length || e.items.some(function (x) { return x.pedido == null; }));
+      $('rec-resumen').innerHTML = '⏳ Por confirmar: todavía no cuenta como recibido.'
+        + (faltan.length ? ' Con esto todavía falta ' + faltan.map(function (x) { return fmtCant(x.pedido - ya(x) - Number(x.recibido)) + ' ' + esc(x.descripcion); }).join(', ') + '.' : '')
+        + (demas.length ? ' <span style="color:var(--danger)">⚠ Es más de lo que falta: ' + demas.map(function (x) { return esc(x.descripcion); }).join(', ') + '.</span>' : '')
+        + (esCompras() ? ' Si está mal cargada, anulala con el motivo y que Depósito la cargue de nuevo.' : '');
+      return;
+    }
+    if (!veOCs()) { $('rec-resumen').textContent = ''; return; }
     var facts = facturasDeOC(e.oc_id);
     $('rec-resumen').innerHTML = facts.length ? '🧾 Factura' + (facts.length > 1 ? 's' : '') + ': ' + facts.map(function (f) { return esc(f.numero) + ' (' + G.fmtMoney(f.monto) + ')'; }).join(', ') : '🧾 Todavía sin factura asociada a la orden.';
   }
@@ -726,7 +771,7 @@
     var mal = (S.recFilas || []).find(cantidadMal);
     if (mal) { toast('Revisá la cantidad de "' + (mal.descripcion || 'el ítem') + '": tiene que ser un número.'); return; }
     var filas = leerFilasRec().filter(function (x) { return x.descripcion || x.recibido; });
-    var cierra = $('rec-cierra').checked;
+    var cierra = esCompras() && $('rec-cierra').checked;
     if (!filas.some(function (x) { return x.recibido > 0; }) && !cierra) { toast('Poné cuánto llegó de cada ítem.'); return; }
     var difs = $('rec-difs').checked, obs = $('rec-obs').value.trim();
     if (!difs) {
@@ -737,12 +782,13 @@
     if (difs && !obs) { toast('Contá en Observaciones cuáles fueron las diferencias.'); return; }
     var btn = $('rec-save'); btn.disabled = true;
     var file = $('rec-archivo').files && $('rec-archivo').files[0];
-    var subir = function () { return file ? Promise.resolve(G.driveSubir(file, ['Administración', 'Remitos', G.proveedorNombre(o.proveedorId)])) : Promise.resolve(null); };
+    var subir = function () { return file ? Promise.resolve(G.driveSubir(file, (esCompras() ? ['Administración', 'Remitos'] : ['Recepciones']).concat(provNom(o.proveedorId)))) : Promise.resolve(null); };
     // Antes de guardar se vuelve a leer la base: si mientras tanto otro cargó
     // una recepción de esta orden, no se registra dos veces lo mismo.
-    var antes = recepcionesDeOC(o.id).map(function (r) { return r.id; }).sort().join();
+    var huella = function () { return recepcionesDeOC(o.id).concat(pendientesDeOC(o.id)).map(function (r) { return r.id; }).sort().join(); };
+    var antes = huella();
     var controlar = cargar(true).then(function () {
-      if (recepcionesDeOC(o.id).map(function (r) { return r.id; }).sort().join() === antes) return true;
+      if (huella() === antes) return true;
       cargarItemsRec();
       toast('Otra persona acaba de cambiar las recepciones de esta orden. Actualicé las cantidades: revisalas y guardá de nuevo.', 8000);
       return false;
@@ -755,11 +801,17 @@
         con_diferencias: difs, cierra: cierra, observaciones: obs, recibido_por: $('rec-recibio').value.trim() || G.usuario() || '',
         archivos: adj ? [adj] : [], creado: new Date().toISOString(), anulado_en: null, anulado_por: '', motivo_anulacion: ''
       };
+      if (S.colVisto) {
+        fila.estado = esCompras() ? 'confirmada' : 'por_confirmar';
+        fila.cargado_por = usuario();
+        if (esCompras()) { fila.visto_por = usuario(); fila.visto_en = fila.creado; }
+      }
       return guardarFila('recepciones', fila).catch(function (err) {
         if (/duplicate|unique|23505/i.test((err && (err.message || err.code)) || '')) return cargar(true).then(function () { fila.numero = proximoNumero(S.rec); return guardarFila('recepciones', fila); });
         throw err;
       }).then(function () {
         S.rec.push(normRec(fila));
+        if (porConfirmar(fila)) { cerrarRec(); render(); toast(recLabel(fila) + ' enviada. Compras le tiene que dar el visto final.', 5000); return; }
         sincronizarOC(o);
         G.renderCompras();
         cerrarRec(); render();
@@ -775,6 +827,27 @@
     var rc = ocRecepcion(o);
     if (rc.estado === 'completa' && o.estado !== 'recibida') G.guardarOC(Object.assign({}, o, { estado: 'recibida' }));
     else if (rc.estado !== 'completa' && o.estado === 'recibida' && (o.items || []).length) G.guardarOC(Object.assign({}, o, { estado: 'aprobada' }));
+  }
+  // Compras controla lo que cargó Depósito y lo da por bueno
+  function darVisto() {
+    var e = S.editRec;
+    if (!e || !e.id || !esCompras()) return;
+    var cierra = $('rec-cierra').checked, nota = $('rec-visto-nota').value.trim();
+    if (cierra && !nota && e.items.some(function (x) { return x.pedido != null; })) { toast('Contá en la nota por qué no va a llegar lo que falta.', 6000); return; }
+    var btn = $('rec-visto'); btn.disabled = true;
+    cargar(true).then(function () {
+      var r = S.rec.find(function (x) { return x.id === e.id; });
+      if (!r || !porConfirmar(r)) { cerrarRec(); render(); toast('Esa recepción ya fue confirmada o anulada por otra persona.', 6000); return; }
+      var x = JSON.parse(JSON.stringify(r));
+      x.estado = 'confirmada'; x.cierra = cierra; x.visto_nota = nota; x.visto_por = usuario(); x.visto_en = new Date().toISOString();
+      return guardarFila('recepciones', x).then(function () {
+        S.rec[S.rec.indexOf(r)] = normRec(x);
+        var o = ocById(x.oc_id); if (o) sincronizarOC(o);
+        G.renderCompras(); cerrarRec(); render();
+        toast(recLabel(x) + ' confirmada.' + (o ? ' ' + G.ocNumeroLabel(o.numero) + (ocRecepcion(o).estado === 'completa' ? ' quedó recibida.' : ' tiene recepción parcial.') : ''), 5000);
+      });
+    }).catch(function (er) { toast('No se pudo confirmar: ' + ((er && er.message) || 'error')); })
+      .then(function () { btn.disabled = false; });
   }
   function anularRec() {
     var e = S.editRec;
@@ -793,7 +866,10 @@
   function renderRecepciones() {
     var body = $('rc-body');
     if (!body) return;
-    $('rc-nueva').style.display = esCompras() ? '' : 'none';
+    $('rc-nueva').style.display = puedeRecibir() ? '' : 'none';
+    var pend = S.rec.filter(porConfirmar).length;
+    $('rc-pendientes').hidden = !pend;
+    $('rc-pendientes').innerHTML = '⏳ <b>' + pend + '</b> recepci' + (pend === 1 ? 'ón espera' : 'ones esperan') + ' el visto final de Compras.' + (esCompras() ? ' Abrila' + (pend === 1 ? '' : 's') + ' para controlar y confirmar.' : '');
     var lista = S.rec.slice().sort(function (a, b) { return (b.numero || 0) - (a.numero || 0); });
     $('rc-count').textContent = lista.length ? '(' + lista.length + ')' : '';
     if (!lista.length) { body.innerHTML = '<tr class="day-row empty"><td colspan="8">' + (S.cargado ? 'Todavía no hay recepciones registradas.' : 'Cargando…') + '</td></tr>'; return; }
@@ -805,12 +881,12 @@
       tr.className = 'day-row' + (vigente(r) ? '' : ' anulado');
       tr.innerHTML = '<td class="day-route num">' + recLabel(r) + '</td>'
         + '<td class="num">' + fmtFechaCorta(r.fecha) + '</td>'
-        + '<td>' + esc(G.proveedorNombre(r.proveedor_id || (o && o.proveedorId))) + '</td>'
+        + '<td>' + esc(provNom(r.proveedor_id || (o && o.proveedorId))) + '</td>'
         + '<td class="num">' + (o ? G.ocNumeroLabel(o.numero) : '—') + '</td>'
         + '<td class="num">' + esc(r.remito || '—') + '</td>'
         + '<td class="sc-items-cell">' + its.slice(0, 2).map(function (x) { return fmtCant(x.recibido) + ' × ' + esc(x.descripcion); }).join('<br>') + (its.length > 2 ? '<br><span class="mas">+' + (its.length - 2) + ' más</span>' : '') + '</td>'
-        + '<td>' + (!vigente(r) ? '<span class="oc-badge anulada">Anulada</span>' : r.con_diferencias ? '<span class="oc-badge difs">⚠ Con diferencias</span>' : '<span class="oc-badge ok">Conforme</span>') + (r.cierra ? '<span class="sc-sub">cierra la orden</span>' : '') + '</td>'
-        + '<td>' + (facts.length ? esc(facts.map(function (f) { return f.numero; }).join(', ')) : '<span class="sc-sub">sin factura</span>') + '</td>';
+        + '<td>' + (!vigente(r) ? '<span class="oc-badge anulada">Anulada</span>' : (porConfirmar(r) ? '<span class="oc-badge pendiente">⏳ Por confirmar</span> ' : '') + (r.con_diferencias ? '<span class="oc-badge difs">⚠ Con diferencias</span>' : '<span class="oc-badge ok">Conforme</span>')) + (r.cierra ? '<span class="sc-sub">cierra la orden</span>' : '') + '</td>'
+        + '<td>' + (facts.length ? esc(facts.map(function (f) { return f.numero; }).join(', ')) : veOCs() ? '<span class="sc-sub">sin factura</span>' : '—') + '</td>';
       tr.addEventListener('click', function () { abrirRec(r.id); });
       body.appendChild(tr);
     });
@@ -833,11 +909,15 @@
     rc.recs.forEach(function (r) {
       h += '<div class="fila"><span>' + recLabel(r) + ' · ' + fmtFechaCorta(r.fecha) + (r.remito ? ' · remito ' + esc(r.remito) : '') + '</span><span>' + (r.con_diferencias ? '⚠ con diferencias' : 'conforme') + '</span></div>';
     });
+    var pend = pendientesDeOC(o.id);
+    pend.forEach(function (r) {
+      h += '<div class="fila"><span>' + recLabel(r) + ' · ' + fmtFechaCorta(r.fecha) + '</span><span>⏳ falta el visto final</span></div>';
+    });
     h += '<div class="fila tot"><span>Facturado' + (facts.length ? ' (' + esc(facts.map(function (f) { return f.numero; }).join(', ')) + ')' : '') + '</span><span>' + G.fmtMoney(facturado) + '</span></div>';
     if (rc.recs.length && !facts.length) h += '<div class="fm-hint">📦 Llegó mercadería y todavía no hay factura asociada a esta orden.</div>';
     if (facts.length && !rc.recs.length && (o.items || []).length) h += '<div class="fm-hint">🧾 Tiene factura pero no hay recepción registrada.</div>';
     box.innerHTML = h;
-    box.hidden = !(rc.recs.length || sols.length || (o.items || []).length || facts.length);
+    box.hidden = !(rc.recs.length || pend.length || sols.length || (o.items || []).length || facts.length);
     btn.style.display = vigenteOC && esCompras() && rc.estado !== 'completa' ? '' : 'none';
   }
 
@@ -924,14 +1004,14 @@
     var provs = Object.keys(c.porProv).map(function (k) { return c.porProv[k]; }).sort(function (a, b) { return b.ocs - a.ocs; }).slice(0, 15);
     $('sg-proveedores').innerHTML = tabla([{ t: 'Proveedor' }, { t: 'Órdenes', n: true }, { t: 'Entregadas', n: true }, { t: 'A tiempo', n: true }, { t: 'Días', n: true }, { t: 'Con dif.', n: true }],
       provs.map(function (x) {
-        return { c: [esc(G.proveedorNombre(x.id)), String(x.ocs), String(x.completas), x.conFecha ? Math.round(x.aTiempo / x.conFecha * 100) + '%' : '—', fmtDias(prom(x.dias)), x.difs ? '<b style="color:var(--danger)">' + x.difs + '</b>' : '0'] };
+        return { c: [esc(provNom(x.id)), String(x.ocs), String(x.completas), x.conFecha ? Math.round(x.aTiempo / x.conFecha * 100) + '%' : '—', fmtDias(prom(x.dias)), x.difs ? '<b style="color:var(--danger)">' + x.difs + '</b>' : '0'] };
       }), 'Sin órdenes de compra del circuito en el período.');
     $('sg-sin-factura').innerHTML = tabla([{ t: 'OC' }, { t: 'Proveedor' }, { t: 'Recibido', n: true }, { t: 'Monto OC', n: true }],
-      c.recSinFact.map(function (o) { var rc = ocRecepcion(o); return { attr: ' data-oc="' + esc(o.id) + '"', c: [G.ocNumeroLabel(o.numero), esc(G.proveedorNombre(o.proveedorId)), fmtFechaCorta(rc.fecha), G.fmtMoney(o.monto)] }; }), '✔ Todo lo recibido tiene factura.');
+      c.recSinFact.map(function (o) { var rc = ocRecepcion(o); return { attr: ' data-oc="' + esc(o.id) + '"', c: [G.ocNumeroLabel(o.numero), esc(provNom(o.proveedorId)), fmtFechaCorta(rc.fecha), G.fmtMoney(o.monto)] }; }), '✔ Todo lo recibido tiene factura.');
     $('sg-sin-recepcion').innerHTML = tabla([{ t: 'Factura' }, { t: 'Proveedor' }, { t: 'Fecha', n: true }, { t: 'Monto', n: true }, { t: 'OC' }],
-      c.factSinRec.map(function (f) { var o = ocById(f.ocId); return { attr: ' data-oc="' + esc(o.id) + '"', c: [esc(f.numero), esc(G.proveedorNombre(f.proveedorId)), fmtFechaCorta(f.fecha), G.fmtMoney(f.monto), G.ocNumeroLabel(o.numero)] }; }), '✔ Todas las facturas con orden tienen su recepción.');
+      c.factSinRec.map(function (f) { var o = ocById(f.ocId); return { attr: ' data-oc="' + esc(o.id) + '"', c: [esc(f.numero), esc(provNom(f.proveedorId)), fmtFechaCorta(f.fecha), G.fmtMoney(f.monto), G.ocNumeroLabel(o.numero)] }; }), '✔ Todas las facturas con orden tienen su recepción.');
     $('sg-diferencias').innerHTML = tabla([{ t: 'N°' }, { t: 'Fecha' }, { t: 'Proveedor' }, { t: 'OC' }, { t: 'Remito' }, { t: 'Observaciones' }],
-      c.difs.map(function (r) { var o = ocById(r.oc_id); return { attr: ' data-rec="' + esc(r.id) + '"', c: [recLabel(r), fmtFechaCorta(r.fecha), esc(G.proveedorNombre(r.proveedor_id)), o ? G.ocNumeroLabel(o.numero) : '—', esc(r.remito || '—'), esc(r.observaciones || '')] }; }), 'Sin diferencias en el período.');
+      c.difs.map(function (r) { var o = ocById(r.oc_id); return { attr: ' data-rec="' + esc(r.id) + '"', c: [recLabel(r), fmtFechaCorta(r.fecha), esc(provNom(r.proveedor_id)), o ? G.ocNumeroLabel(o.numero) : '—', esc(r.remito || '—'), esc(r.observaciones || '')] }; }), 'Sin diferencias en el período.');
     document.querySelectorAll('#view-solicitudes [data-sol]').forEach(function (tr) { tr.addEventListener('click', function () { abrirSol(tr.dataset.sol); }); });
     document.querySelectorAll('#view-solicitudes [data-oc]').forEach(function (tr) { tr.addEventListener('click', function () { G.irA('compras'); G.mostrarSubtab('compras', 'ocs'); G.abrirOC(tr.dataset.oc); }); });
     document.querySelectorAll('#view-solicitudes [data-rec]').forEach(function (tr) { tr.addEventListener('click', function () { abrirRec(tr.dataset.rec); }); });
@@ -953,7 +1033,7 @@
         var monto = '';
         if (o && facts.length && !ocVista[o.id]) { ocVista[o.id] = true; monto = String(facts.reduce(function (t, f) { return t + (Number(f.monto) || 0); }, 0)).replace('.', ','); }
         filas.push([fmtFecha(s.fecha), String(s.numero), s.sector, it.descripcion, fmtCant(it.cantidad) + (it.unidad && it.unidad !== 'Unidad' ? ' ' + it.unidad : ''),
-          G.proveedorNombre((o && o.proveedorId) || it.proveedor_id) === '—' ? '' : ((o && o.proveedorId) || it.proveedor_id ? G.proveedorNombre((o && o.proveedorId) || it.proveedor_id) : ''),
+          provNom((o && o.proveedorId) || it.proveedor_id) === '—' ? '' : ((o && o.proveedorId) || it.proveedor_id ? provNom((o && o.proveedorId) || it.proveedor_id) : ''),
           e, o ? fmtFecha(o.fecha) : '', inf.fecha ? fmtFecha(inf.fecha) : '', [s.motivo, s.notas_compras].filter(Boolean).join(' · '),
           facts.map(function (f) { return f.numero; }).join(', '), monto]);
       });
@@ -971,11 +1051,16 @@
     if (S.f.mias === null && S.cargado) { S.f.mias = !esCompras(); $('sc-f-mias').checked = S.f.mias; }
     var sel = $('sc-f-sector');
     if (sel && sel.options.length !== sectoresUsados().length + 1) llenarSectores(sel, S.f.sector, true);
+    // Depósito ve solo Recepciones
+    var soloRec = G.tabPermiso('solicitudes') === 'oculta';
+    document.querySelectorAll('#subtabs-solicitudes .stabbtn').forEach(function (b) { b.hidden = soloRec && b.dataset.sub !== 'recepciones'; });
+    if (soloRec) G.mostrarSubtab('solicitudes', 'recepciones');
     renderLista();
     renderRecepciones();
     renderTablero();
     var cnt = function (sub, n) { var el = document.querySelector('#subtabs-solicitudes .stabbtn[data-sub="' + sub + '"] .cnt'); if (el) el.textContent = n ? '(' + n + ')' : ''; };
     cnt('solicitudes', S.sol.filter(function (s) { return ABIERTAS.indexOf(estadoSol(s)) !== -1; }).length);
+    cnt('recepciones', S.rec.filter(porConfirmar).length);
     cnt('seguimiento', S.sol.filter(function (s) { return demora(s); }).length);
   }
   function mostrar() {
@@ -1002,6 +1087,7 @@
   $('rec-difs').addEventListener('change', resumenRec);
   $('rec-cancel').addEventListener('click', cerrarRec);
   $('rec-save').addEventListener('click', guardarRec);
+  $('rec-visto').addEventListener('click', darVisto);
   $('rec-anular').addEventListener('click', anularRec);
   $('sg-periodo').addEventListener('change', renderTablero);
   $('ocm-recibir').addEventListener('click', function () {

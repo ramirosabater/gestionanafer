@@ -44,6 +44,8 @@ const MAX_BYTES = 15 * 1024 * 1024;
 // Módulos: carpeta de primer nivel y secciones de permiso (las del perfil en ⚙ → Acceso)
 const MODULOS: Record<string, { carpeta: string; ver: string[]; editar: string[] }> = {
   administracion: { carpeta: 'Administración', ver: ['compras', 'pagos', 'tesoreria'], editar: ['compras', 'pagos'] },
+  // Fotos de remitos que carga Depósito (no le da acceso al resto de Administración)
+  recepciones: { carpeta: 'Recepciones', ver: ['recepciones', 'solicitudes', 'compras', 'pagos'], editar: ['recepciones', 'compras'] },
   calidad: { carpeta: 'Calidad', ver: ['reclamos', 'ncpac', 'calidash'], editar: ['reclamos', 'ncpac'] },
   rrhh: { carpeta: 'RR.HH.', ver: ['rrhh'], editar: ['rrhh'] },
   // Comercial › Atención al cliente: las fotos de los contactos. Calidad también

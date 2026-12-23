@@ -201,6 +201,7 @@
     {id:'occasional', label:'Eventuales'},
     {id:'compras',    label:'Compras'},
     {id:'solicitudes', label:'Solicitudes de compra'},
+    {id:'recepciones', label:'Recepción de mercadería (Depósito)'}, // se ve dentro de la pestaña Solicitudes
     {id:'pagos',      label:'Pagos'},
     {id:'tesoreria',  label:'Tesorería'},
     {id:'stock',      label:'Stock de sucursales'},
@@ -228,7 +229,7 @@
      tabs:['grid','branches','company','occasional','stock','day','dashboard']},
     {id:'administracion', label:'Administración', icon:'🧾', color:'#16a34a', dash:'gastos',
      desc:'Proveedores, solicitudes de compra y recepciones, compras, facturas, órdenes de pago, tesorería y dashboard de gastos.',
-     tabs:['solicitudes','compras','pagos','tesoreria','dashboard']},
+     tabs:['solicitudes','recepciones','compras','pagos','tesoreria','dashboard']},
     {id:'calidad', label:'Calidad', icon:'🔬', color:'#7c3aed',
      desc:'Reclamos de producto terminado (RG-0802), no conformidades y planes de acción (RG-0801), muestreo diario (RO-0206), reclamos a proveedores (RG-0803), análisis (RO-0203) e indicadores.',
      tabs:['reclamos','ncpac','muestreo','recprov','analisis','calidash']},
@@ -285,7 +286,7 @@
   function isLoggedIn(){ return !!currentRole(); }
   // Pestañas que se agregaron después de crear los perfiles: si el perfil no
   // dice nada, la ve (y edita) quien administra accesos; el resto, no.
-  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','muestreo','calidash','tableros','solicitudes','contactos','stock','recprov','analisis','sgc'];
+  var PERMISOS_NUEVOS = ['comercial','rrhh','reclamos','ncpac','muestreo','calidash','tableros','solicitudes','recepciones','contactos','stock','recprov','analisis','sgc'];
   function tabPermiso(tabId){
     var r = currentRole();
     if(!r) return 'oculta';
@@ -322,10 +323,13 @@
   function refreshTabVisibility(){
     var accessibleCount = 0;
     var tabs = areaTabs();
+    // Depósito (permiso "recepciones" sin Solicitudes): la misma pestaña, solo con Recepciones
+    var soloRec = tabPermiso('solicitudes')==='oculta' && tabPermiso('recepciones')!=='oculta';
     TAB_DEFS.forEach(function(t){
-      if(t.noTab) return;
+      if(t.noTab || t.id==='recepciones') return;
       var btn = document.getElementById('tab-'+t.id);
-      var oculta = tabPermiso(t.id)==='oculta' || tabs.indexOf(t.id)===-1;
+      var oculta = (tabPermiso(t.id)==='oculta' && !(t.id==='solicitudes' && soloRec)) || tabs.indexOf(t.id)===-1;
+      if(t.id==='solicitudes' && btn) btn.lastChild.nodeValue = soloRec ? 'Recepciones' : 'Solicitudes';
       if(btn) btn.hidden = oculta;
       if(!oculta) accessibleCount++;
     });
@@ -814,6 +818,7 @@
 
   // ---------- View switching ----------
   function setView(v){
+    if(v==='solicitudes' && tabPermiso(v)==='oculta' && tabPermiso('recepciones')!=='oculta') v = 'recepciones';
     if(!v || tabPermiso(v)==='oculta' || areaTabs().indexOf(v)===-1) v = firstAccessibleTab() || 'day'; // no navega a pestañas sin permiso
     state.view = v;
     if(v!=='tableros' && window.Tableros && window.Tableros.detener) window.Tableros.detener(); // Sifoncito deja de explicar
@@ -823,6 +828,7 @@
     document.getElementById('dash-subtabs').hidden = !!(areaD && areaD.dash);
     if(areaD && areaD.dash) switchDashSubTab(areaD.dash);
     document.body.classList.toggle('tab-readonly', tabPermiso(v)!=='editar');
+    if(v==='recepciones'){ v = state.view = 'solicitudes'; mostrarSubtab('solicitudes', 'recepciones'); }
     refreshTabVisibility();
     document.getElementById('view-grid').hidden = (v!=='grid');
     document.getElementById('view-day').hidden = (v!=='day');
@@ -8790,7 +8796,7 @@
     // Google Drive (adjuntos): carpetas = ["Calidad", "Reclamos 2026", …] dentro de la carpeta raíz
     // Adjuntos en la unidad compartida: carpetas = ["Calidad", "Reclamos 2026", …] (la primera es el módulo)
     driveListo: driveReady,
-    driveSubir: function(file, carpetas){ var c0 = (carpetas||[])[0]||''; var mod = /^calidad$/i.test(c0) ? 'calidad' : /^comercial$/i.test(c0) ? 'comercial' : 'administracion'; return uploadAdjunto(file, null, (carpetas||[]).slice(1), mod); },
+    driveSubir: function(file, carpetas){ var c0 = (carpetas||[])[0]||''; var mod = /^calidad$/i.test(c0) ? 'calidad' : /^comercial$/i.test(c0) ? 'comercial' : /^recepciones$/i.test(c0) ? 'recepciones' : 'administracion'; return uploadAdjunto(file, null, (carpetas||[]).slice(1), mod); },
     driveBorrar: function(id, modulo, esUnidad){ deleteAdjunto(id, modulo, esUnidad); }, driveAbrir: abrirAdjunto, fmtBytes: fmtBytes
   };
 
