@@ -11,7 +11,7 @@ const MP = (typeof window !== "undefined" && window.MuestreoParametros) || globa
 //  * "Mis acciones de mejora": las que tiene asignadas como responsable; completa
 //    los puntos 2 (riesgo y causa), 3 (corrección) y 4 (acción correctiva).
 //  * "Muestreo diario" (RO-0206): el operario carga el muestreo del día (agua,
-//    lavado de sifones, ClO₂, presiones…). Lo fuera de referencia se ve en amarillo
+//    lavadora de bidones, ClO₂, presiones…). Lo fuera de referencia se ve en amarillo
 //    y pide anotar qué se hizo. Lo sigue Calidad desde Gestión.
 
 // Listas de siempre (si Calidad nunca las editó en Gestión → ⚙ → Calidad)

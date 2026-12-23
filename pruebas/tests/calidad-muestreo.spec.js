@@ -29,7 +29,7 @@ function datos(extra = {}) {
       // hace 4 días: gotas bajas y anotaron qué hicieron
       mue("m2", mas(-4), { enjuague1_gotas: 6 }, { observaciones: "Se agregan 4 L de binal, una hora después da 9 gotas" }),
       // hace 3 días: ClO₂ bajo y sin observación
-      mue("m3", mas(-3), { clo2_dioxon: 0.08 }),
+      mue("m3", mas(-3), { clo2_dioxon: 0.07 }),
       // anulado
       mue("m4", mas(-3), {}, { hora: "15:00", anulado_en: new Date().toISOString(), anulado_por: "admin", motivo_anulacion: "repetido" }),
     ],
@@ -55,11 +55,11 @@ test("muestreo diario: planilla con lo fuera de referencia en rojo, KPIs, filtro
   await expect(page.locator("#mu-body tr[data-id]")).toHaveCount(3);              // el anulado no se ve
   await expect(page.locator("#mu-count")).toHaveText("(3)");
   // encabezado agrupado como en la planilla
-  await expect(page.locator("#mu-head tr.mu-grupos")).toContainText("Lavado de sifones");
+  await expect(page.locator("#mu-head tr.mu-grupos")).toContainText("Lavadora de bidones");
   await expect(page.locator("#mu-head tr.mu-grupos")).toContainText("Dióxido de cloro");
-  // ClO₂ 0,08 del m3 en rojo; el m1 sin desvíos
+  // ClO₂ 0,07 del m3 en rojo (el mínimo del Dioxon es 0,08); el m1 sin desvíos
   await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveCount(1);
-  await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveText("0,08");
+  await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveText("0,07");
   // fuera de referencia en amarillo, no en rojo
   await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveCSS("background-color", "rgb(254, 243, 199)");
   // dentro de la referencia en verde; lo no medido sin color
@@ -161,15 +161,15 @@ test("⚙ → Calidad: referencias del muestreo y quién lo carga desde el ficha
   expect((await escrituras(page, "__rpc")).filter((x) => x[1] === "calidad_set_muestreo").pop()[2]).toEqual({ p_legajo: 271, p_muestreo: true });
   expect((await escrituras(page, "__rpc")).filter((x) => x[1] === "calidad_set_personal").length).toBe(0);
   await expect(box).toContainText("2 cargan el muestreo diario");
-  // Referencias: bajar el mínimo del ClO₂ Dioxon a 0,08
+  // Referencias: bajar el mínimo del ClO₂ Dioxon de 0,08 a 0,06
   const ref = page.locator('.cal-lista[data-lista="muestreo_parametros"]');
-  await expect(ref.locator('tr[data-k="clo2_dioxon"] .r-min')).toHaveValue("0.1");
-  await ref.locator('tr[data-k="clo2_dioxon"] .r-min').fill("0.08");
+  await expect(ref.locator('tr[data-k="clo2_dioxon"] .r-min')).toHaveValue("0.08");
+  await ref.locator('tr[data-k="clo2_dioxon"] .r-min').fill("0.06");
   await ref.locator('tr[data-k="red_conductividad"] .r-act').uncheck();
   await ref.locator("[data-save]").click();
   const l = (await escrituras(page, "calidad_listas")).map((x) => x[2]).pop();
-  expect(l).toEqual({ id: "muestreo_parametros", valores: [{ clave: "red_conductividad", activo: false }, { clave: "clo2_dioxon", min: 0.08 }] });
-  // con la referencia nueva, el 0,08 ya no queda en rojo y la columna desactivada no se muestra
+  expect(l).toEqual({ id: "muestreo_parametros", valores: [{ clave: "red_conductividad", activo: false }, { clave: "clo2_dioxon", min: 0.06 }] });
+  // con la referencia nueva, el 0,07 ya no queda en rojo y la columna desactivada no se muestra
   await page.click("#settings-close");
   await page.click("#tab-muestreo");
   await expect(page.locator('#mu-body tr[data-id="m3"] td.mu-fuera')).toHaveCount(0);
@@ -298,7 +298,7 @@ test("Dashboards: tarjeta de muestreos con desvío, lecturas de Sifoncito y aler
   const mu = [];
   // 6 meses todo bien (10 por mes) y el mes pasado el ClO₂ bajo en 8 de 10; el último muestreo, el 20 del mes pasado
   for (let m = 7; m >= 2; m--) for (let d = 1; d <= 10; d++) mu.push(mue(`a${m}_${d}`, diaDelMes(m, d)));
-  for (let d = 11; d <= 20; d++) mu.push(mue(`b${d}`, diaDelMes(1, d), d <= 18 ? { clo2_dioxon: 0.08 } : {}));
+  for (let d = 11; d <= 20; d++) mu.push(mue(`b${d}`, diaDelMes(1, d), d <= 18 ? { clo2_dioxon: 0.07 } : {}));
   const db = datos({ calidad_muestreo: mu, calidad_reclamos: [{ id: "r1", numero: 1, fecha: diaDelMes(1, 5), producto: "B20A", estado: "Abierto" }], calidad_pac: [], tableros_opiniones: [] });
   const errores = await abrirGestion(page, db, { email: "admin@anafer.test" });
   await page.locator("#home-grid .area-card", { hasText: "Dashboards" }).click();

@@ -184,7 +184,7 @@
       ] },
       { titulo: "Muestreo diario (RO-0206)", pasos: [
         { t: "El muestreo diario (la hoja 3 de la tabla de controles, RO-0206) se carga en <b>Muestreo diario</b>: una fila por producción, igual que en la planilla.", ir: "#tab-muestreo", foco: "#mu-nuevo" },
-        { t: "Con <b>+ Nuevo muestreo</b> se ponen solos la fecha, la hora y el <b>lote</b> (el día del año). Los valores van agrupados como en la planilla: agua de red, tanque, filtro, agua tratada, lavado de sifones, ClO₂, llenado, presiones y dispenser." },
+        { t: "Con <b>+ Nuevo muestreo</b> se ponen solos la fecha, la hora y el <b>lote</b> (el día del año). Los valores van agrupados como en la planilla: agua de red, tanque, filtro, agua tratada, lavadora de bidones, ClO₂, llenado, presiones y dispenser." },
         { t: "Lo que tiene número (temperatura, gotas, ClO₂, conductividad…) se escribe; lo que en la planilla se anotaba con la referencia (\"< 5 ppm\", \"sin fugas\", \"OK\"…) se marca <b>Conforme</b> o <b>No conforme</b>. Lo que no se midió ese día (los semanales, por ejemplo) se deja vacío." },
         { t: "Si un valor queda fuera de la referencia se pone en <b>amarillo</b> mientras lo escribís (y en <b>verde</b> si está bien). Anotá en <b>Observaciones</b> qué se hizo (ej. \"se agregan 4 L de binal, se mide una hora después y da 10 gotas\"). Si no lo anotás, te lo pregunto antes de guardar." },
         { t: "La tabla muestra los muestreos como la planilla, con lo que está bien en verde y lo que quedó fuera en amarillo. Arriba ves cuántos tuvieron desvíos y qué parámetro falla más.", foco: "#mu-kpis" },
@@ -192,6 +192,11 @@
         { t: "Los operarios que Calidad habilitó lo cargan desde el <b>fichaje</b> con su legajo y PIN (🧪 Muestreo diario). En la tabla aparecen con 📱." },
         { t: "Los valores de referencia se cambian en <b>⚙ → Calidad</b> (Muestreo diario: valores de referencia) y quién lo carga, en <b>Personal de Calidad</b> (🧪 Carga el muestreo).", foco: "#settings-btn" },
         { t: "Al entrar te aviso si falta cargar el último muestreo, si algún control semanal no se mide hace más de 8 días o si hay desvíos sin observación. <b>⬇ CSV</b> descarga lo filtrado con las columnas de la planilla." },
+      ] },
+      { titulo: "Reclamos a proveedores y análisis", pasos: [
+        { t: "<b>Reclamos a proveedores</b> (RG-0803) reemplaza la hoja 7 de la tabla de controles: cada reclamo con su tipo, insumo, proveedor, hallazgo, la causa que da el proveedor, las acciones y el estado (En gestión / Cerrado).", foco: "#tab-recprov", ir: "#tab-recprov" },
+        { t: "<b>Análisis</b> (RO-0203) reemplaza la hoja 11: fecha de envío, tipo, punto de muestreo, laboratorio, certificado, resultado y los valores (sodio, aerobias, coliformes, E. coli, pseudomonas). Filtrás por año, tipo, laboratorio o resultado, y con “Sin informe” ves los que todavía no volvieron.", foco: "#tab-analisis", ir: "#tab-analisis" },
+        { t: "En los dos, <b>+ Nuevo</b> para cargar, tocá una fila para corregirla (queda el historial) y <b>⚙ Columnas</b> para cambiar columnas y listas." },
       ] },
       { titulo: "Indicadores de calidad", pasos: [
         { t: "En <b>Indicadores</b> elegís el año y los meses.", ir: "#tab-calidash", foco: "#cd-anio" },
@@ -209,6 +214,17 @@
       { titulo: "Listas de calidad", pasos: [
         { t: "Los desplegables (productos, desvíos, proveedores de envase y tapa, procesos, responsables…) se cambian en <b>⚙ → Calidad → Listas de calidad</b>.", foco: "#settings-btn" },
         { t: "Si sacás una opción de una lista, los registros que ya la tenían no cambian." },
+      ] },
+    ],
+    sgc: [
+      { titulo: "Usar el SGC · Dirección", pasos: [
+        { t: "Acá están los registros de la Dirección del sistema de gestión, adecuados a <b>ISO 9001:2026</b>: contexto y FODA (4.1), partes interesadas (4.2), riesgos y oportunidades (6.1), requisitos legales y gestión de cambios (6.3). Reemplazan la planilla SGC_DIRECCION.", foco: "#view-sgc .reg-tabs" },
+        { t: "Arriba elegís el registro. Cada uno muestra su código, revisión y la cláusula de la norma que cubre, un resumen que se puede tocar para filtrar y la tabla.", foco: "#view-sgc .reg-resumen" },
+        { t: "En <b>Riesgos</b> el NR (P × I) y el nivel se calculan solos, igual que la aceptabilidad residual. La <b>matriz</b> muestra cuántos riesgos hay en cada casillero: tocá uno para ver cuáles son.", foco: "#view-sgc .reg-matriz" },
+        { t: "<b>+ Nuevo</b> propone el próximo número (RSG-2027-33, OPT-2027-01…). Tocá una fila para verla completa y corregirla: cada cambio guarda lo que había antes y quién lo hizo. Nada se borra: se anula con el motivo." },
+        { t: "En <b>Requisitos legales</b> la columna “Días para vencer” se pone en amarillo a 30 días y en rojo cuando vence." },
+        { t: "Con <b>⚙ Columnas</b> se cambian el título, el código, la revisión, las columnas y las opciones de cada lista, sin tocar nada más: sirve para corregirlo en la revisión con la Dirección. Quitar una columna solo la oculta; lo cargado no se pierde." },
+        { t: "<b>⬇ CSV</b> descarga lo que se ve, con todas las columnas, para pasarlo a Excel." },
       ] },
     ],
     tableros: [
@@ -309,7 +325,7 @@
       ] },
     ],
   };
-  var NOMBRES = { inicio: "Inicio", logistica: "Logística", administracion: "Administración", calidad: "Calidad", tableros: "Dashboards", atencion: "Comercial · Atención al cliente", comercial: "Comercial", rrhh: "Recursos Humanos" };
+  var NOMBRES = { inicio: "Inicio", logistica: "Logística", administracion: "Administración", calidad: "Calidad", sgc: "SGC · Dirección", tableros: "Dashboards", atencion: "Comercial · Atención al cliente", comercial: "Comercial", rrhh: "Recursos Humanos" };
 
   // ---------------- El sifón ----------------
   var sifN = 0;

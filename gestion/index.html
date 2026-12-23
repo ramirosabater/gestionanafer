@@ -1195,6 +1195,42 @@
   .stk-carga-pie{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:8px 0; }
   .stk-carga-pie[hidden], #stk-n-motivo-l[hidden]{ display:none !important; }
   .stk-carga-pie input{ min-width:240px; }
+  /* Registros editables (SGC-Dirección, reclamos a proveedores, análisis) */
+  .reg-tabs{ margin:0 0 12px; flex-wrap:wrap; }
+  .reg-tabs .stabbtn small{ color:var(--muted); font-weight:600; margin-left:4px; }
+  .reg-head{ display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:flex-start; margin:4px 0 10px; }
+  .reg-head h3{ margin:0; }
+  .reg-norma{ font-size:12px; font-weight:700; color:var(--area-color, #b45309); margin-top:3px; }
+  .reg-desc{ font-size:12.5px; color:var(--ink-2); max-width:820px; margin-top:3px; }
+  .reg-resumen{ display:flex; flex-wrap:wrap; gap:10px 22px; align-items:flex-start; margin-bottom:10px; }
+  .reg-res{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .reg-res-t{ font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-right:2px; }
+  .reg-chip{ --c:#475569; border:1px solid color-mix(in srgb, var(--c) 35%, transparent); background:color-mix(in srgb, var(--c) 9%, var(--surface)); color:var(--c); border-radius:999px; padding:3px 10px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  .reg-chip b{ font-weight:800; margin-left:3px; }
+  .reg-chip.activo{ background:var(--c); color:#fff; }
+  .reg-tag{ --c:#475569; display:inline-block; font-size:11.5px; font-weight:800; padding:2px 8px; border-radius:999px; background:color-mix(in srgb, var(--c) 13%, transparent); color:var(--c); white-space:nowrap; }
+  .reg-table td{ vertical-align:top; font-size:12.5px; }
+  .reg-table td.reg-nw{ white-space:nowrap; }
+  .reg-table td.reg-largo{ min-width:260px; max-width:460px; white-space:normal; }
+  .reg-table tbody tr{ cursor:pointer; }
+  body.tab-readonly table.day-table.reg-table tr.day-row{ pointer-events:auto; cursor:pointer; }   /* con permiso Ver igual se abre la ficha (de solo lectura) */
+  .reg-buscar input{ min-width:240px; }
+  .reg-form{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px 14px; }
+  .reg-form .reg-full{ grid-column:1 / -1; }
+  .reg-form textarea{ width:100%; box-sizing:border-box; font:inherit; }
+  .reg-calc{ padding:8px 0; font-weight:700; }
+  @media (max-width:640px){ .reg-form{ grid-template-columns:1fr; } }
+  .reg-matriz table{ border-collapse:separate; border-spacing:3px; font-size:11px; }
+  .reg-matriz th{ color:var(--muted); font-weight:700; padding:0 4px; }
+  .reg-matriz td{ --c:#94a3b8; width:30px; height:24px; text-align:center; border-radius:6px; background:color-mix(in srgb, var(--c) 14%, transparent); color:var(--c); font-weight:800; }
+  .reg-matriz td.con{ cursor:pointer; background:color-mix(in srgb, var(--c) 32%, transparent); }
+  .reg-matriz td.activo{ outline:2px solid var(--c); }
+  .reg-cols td{ vertical-align:top; }
+  .reg-cols input:not([type=checkbox]), .reg-cols select, .reg-cols textarea{ width:100%; box-sizing:border-box; font:inherit; font-size:12.5px; }
+  .reg-cols .reg-mover{ white-space:nowrap; }
+  .reg-cols .reg-mover .btn{ padding:2px 7px; }
+  .reg-libre{ display:block; font-size:11.5px; margin-top:4px; }
+  .stk-tag.pend{ background:#fef3c7; color:#92400e; }
   /* Reposición */
   #stk-repo[hidden]{ display:none !important; }
   .rep-barra{ display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin:6px 0 12px; }
@@ -1407,9 +1443,12 @@
     <button class="viewtab" id="tab-reclamos"><span class="vt-ico" aria-hidden="true">🧴</span>Reclamos de PT</button>
     <button class="viewtab" id="tab-ncpac"><span class="vt-ico" aria-hidden="true">📋</span>Acciones de mejora</button>
     <button class="viewtab" id="tab-muestreo"><span class="vt-ico" aria-hidden="true">🧪</span>Muestreo diario</button>
+    <button class="viewtab" id="tab-recprov"><span class="vt-ico" aria-hidden="true">🏭</span>Reclamos a proveedores</button>
+    <button class="viewtab" id="tab-analisis"><span class="vt-ico" aria-hidden="true">🧫</span>Análisis</button>
     <button class="viewtab" id="tab-calidash"><span class="vt-ico" aria-hidden="true">📈</span>Indicadores</button>
     <button class="viewtab" id="tab-contactos"><span class="vt-ico" aria-hidden="true">☎️</span>Atención al cliente</button>
     <a class="viewtab" id="tab-comercial-link" href="comercial-dashboard.html" hidden><span class="vt-ico" aria-hidden="true">📊</span>Tablero comercial ↗</a>
+    <button class="viewtab" id="tab-sgc"><span class="vt-ico" aria-hidden="true">🧭</span>SGC · Dirección</button>
     <button class="viewtab" id="tab-tableros"><span class="vt-ico" aria-hidden="true">📈</span>Dashboards</button>
   </div>
   <div class="menu-sub" id="menu-sub" hidden></div>
@@ -2201,6 +2240,9 @@
     <div class="cq-nota">ⓘ Los reclamos de producto pasan solos a Calidad (Reclamos de PT). Los pendientes muestran cuánto hace que están abiertos: en amarillo desde 2 días, en rojo desde 7. Los contactos no se borran: se anulan.</div>
   </div>
 
+  <div id="view-recprov" hidden><div class="reg-root"></div></div>
+  <div id="view-analisis" hidden><div class="reg-root"></div></div>
+  <div id="view-sgc" hidden><div class="reg-root"></div></div>
   <div id="view-muestreo" hidden>
     <div class="toolbar">
       <div style="font-size:12.5px; color:var(--ink-2);">Muestreo diario de calidad · RO-0206 (rev. 5) · agua, lavado de sifones, ClO₂, presiones y dispenser</div>
@@ -3910,6 +3952,7 @@
 <script src="contactos.js"></script>
 <script src="stock-sucursales.js"></script>
 <script src="stock-reposicion.js"></script>
+<script src="registros.js"></script>
 <script src="compras-seguimiento.js"></script>
 <script src="tableros.js"></script>
 <script src="ayuda.js" defer></script>

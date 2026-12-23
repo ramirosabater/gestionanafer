@@ -3,7 +3,7 @@
    ---------------------------------------------------------------------
    Pasa a sistema la hoja "3-Muestreo diario." de la TABLA DE CONTROLES DE
    CALIDAD: una fila por muestreo con agua de red, tanque, filtro, agua
-   tratada, lavado de sifones, ClO₂, llenado, presiones y dispenser.
+   tratada, lavadora de bidones, ClO₂, llenado, presiones y dispenser.
    Tabla calidad_muestreo (base-de-datos/calidad-muestreo.sql). El catálogo de
    parámetros y la regla de "fuera de rango" están en muestreo-parametros.js
    (compartido con el fichaje, donde lo cargan los operarios con legajo + PIN).
