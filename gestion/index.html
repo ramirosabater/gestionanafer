@@ -1174,6 +1174,10 @@
   .stk-chip.ok{ background:#dcfce7; color:#166534; } .stk-chip.falta{ background:var(--surface-2); color:var(--muted); }
   .stk-table td, .stk-table th{ font-size:12.5px; padding:6px 7px; white-space:nowrap; }
   .stk-table td.num, .stk-table th.num{ text-align:right; font-variant-numeric:tabular-nums; }
+  /* Códigos de producto y cantidades más grandes (pedido de las sucursales) */
+  .stk-table th.num{ font-size:14px; font-weight:800; color:var(--ink); letter-spacing:0; text-transform:none; }
+  .stk-table td.num{ font-size:16px; font-weight:600; padding:7px 8px; }
+  .stk-table tr.stk-actual td.num{ font-size:17px; }
   .stk-table tbody tr{ cursor:pointer; }
   .stk-wrap{ overflow:auto; max-height:calc(100vh - 150px); }
   /* STOCK ACTUAL y encabezados quedan fijos arriba al bajar */
@@ -1189,7 +1193,7 @@
   .stk-tipo{ display:block; font-size:10.5px; color:var(--muted); font-weight:600; }
   .stk-table tr.stk-nueva td, .stk-table tr.stk-nueva td.sticky, .stk-table tr.stk-nueva td.sticky2{ background:#fffbeb; padding:4px 3px; cursor:default; }
   .stk-table tr.stk-nueva input, .stk-table tr.stk-nueva select{ font:inherit; font-size:12.5px; border:1px solid var(--border); border-radius:6px; padding:4px 5px; background:#fff; color:var(--ink); }
-  .stk-table tr.stk-nueva input.stk-q{ width:52px; text-align:right; }
+  .stk-table tr.stk-nueva input.stk-q{ width:64px; text-align:right; font-size:16px; font-weight:700; padding:5px 6px; }
   .stk-table tr.stk-nueva .stk-n-tipo, .stk-table tr.stk-nueva .stk-n-ref{ width:100%; margin-top:3px; }
   .stk-table tr.stk-gen td:first-child{ font-weight:700; }
   .stk-carga-pie{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:8px 0; }
@@ -1240,6 +1244,8 @@
   .rep-kpi b{ display:block; font-size:20px; color:var(--ink); }
   .rep-kpi.rojo b{ color:var(--danger); } .rep-kpi.amar b{ color:#b45309; }
   .rep-table td, .rep-table th{ font-size:12.5px; padding:6px 8px; white-space:nowrap; }
+  .rep-table td.prod-tip{ font-size:14.5px; font-weight:800; }
+  .rep-table td.num{ font-size:15px; }
   .rep-table td.num, .rep-table th.num{ text-align:right; font-variant-numeric:tabular-nums; }
   .rep-table tr.rep-suc td{ background:var(--surface-2); font-weight:700; padding-top:10px; }
   .rep-table tr.rep-suc .btn{ margin-left:10px; padding:3px 10px; font-size:12px; }

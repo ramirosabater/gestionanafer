@@ -25,6 +25,9 @@ const colorNum = (v) => (Number(v) < 0 ? "text-[#b91c1c]" : "");
 const thCls = "px-1.5 py-1.5 text-[11px] font-bold text-[#5c6b78] whitespace-nowrap border-b border-[#e3e8ed]";
 const tdBase = "px-1.5 py-1 text-[12.5px] whitespace-nowrap border-b border-[#eef1f4]";
 const tdCls = tdBase + " text-right tabular-nums";
+// Columnas de productos: código y cantidades más grandes (se leen mejor en la sucursal)
+const thProd = "px-2 py-1.5 text-[14px] font-extrabold text-[#1f2d38] whitespace-nowrap border-b border-[#e3e8ed] text-right";
+const tdNum = "px-2 py-1.5 text-[16px] font-semibold whitespace-nowrap border-b border-[#eef1f4] text-right tabular-nums";
 const tdIzq = tdBase + " text-left";
 
 export default function StockSucursal({ empleado, pin, permisos, onVolver, onRefrescar }) {
@@ -116,7 +119,7 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
   const anchoFecha = P.corrige ? 128 : 100;
   const f1 = ancha ? { position: "sticky", left: 0, zIndex: 2, minWidth: anchoFecha, width: anchoFecha } : { minWidth: 56 };
   const f2 = { position: "sticky", left: ancha ? anchoFecha : 0, zIndex: 2, minWidth: 150, maxWidth: 210 };
-  const inputQ = "w-[52px] bg-white border border-[#cfd6dd] rounded px-1 py-1 text-[13px] font-semibold text-right outline-none focus:border-[#223c7e]";
+  const inputQ = "w-[64px] bg-white border border-[#cfd6dd] rounded px-1.5 py-1.5 text-[16px] font-bold text-right outline-none focus:border-[#223c7e]";
 
   return (
     <div className="min-h-screen bg-[#eef1f4] text-[#1f2d38] font-sans flex justify-center">
@@ -167,13 +170,13 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
               <tr className="bg-[#e0f2fe]">
                 <td className={`${tdIzq} bg-[#e0f2fe]`} style={f1}></td>
                 <td className={`${tdIzq} bg-[#e0f2fe] font-extrabold text-[#075985]`} style={f2}>STOCK ACTUAL</td>
-                {productos.map((p) => <td key={p} className={`${tdCls} font-extrabold text-[#075985] ${colorNum(stock[p])}`} data-stock-actual={p}>{num(stock[p]) || "0"}</td>)}
+                {productos.map((p) => <td key={p} className={`${tdNum} !text-[17px] font-extrabold text-[#075985] ${colorNum(stock[p])}`} data-stock-actual={p}>{num(stock[p]) || "0"}</td>)}
                 <td className={tdCls}></td>
               </tr>
               <tr className="bg-[#f6f8fa]">
                 <th className={`${thCls} bg-[#f6f8fa] text-left`} style={f1}>DÍA/MES</th>
                 <th className={`${thCls} bg-[#f6f8fa] text-left`} style={f2}>MERCADERÍA</th>
-                {productos.map((p) => <th key={p} className={`${thCls} text-right`}>{p}</th>)}
+                {productos.map((p) => <th key={p} className={thProd}>{p}</th>)}
                 <th className={thCls}></th>
               </tr>
             </thead>
@@ -192,7 +195,7 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
                       {c.modificado && <span className="ml-1 text-[10px] font-bold px-1 rounded bg-[#fef3c7] text-[#92400e]">corregido</span>}
                       {c.observaciones && <span title={c.observaciones}> 💬</span>}
                     </td>
-                    {productos.map((p) => <td key={p} className={`${tdCls} ${colorNum((c.cantidades || {})[p])}`}>{num((c.cantidades || {})[p])}</td>)}
+                    {productos.map((p) => <td key={p} className={`${tdNum} ${colorNum((c.cantidades || {})[p])}`}>{num((c.cantidades || {})[p])}</td>)}
                     <td className={tdIzq}>
                       {ed && <span className="flex gap-2 text-[11px] font-semibold"><button className="text-[#223c7e]" onClick={() => editar(c)}>✎</button><button className="text-[#b91c1c]" onClick={() => anular(c)}>Anular</button></span>}
                     </td>
