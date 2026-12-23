@@ -8,7 +8,8 @@
      3. Compras registra la recepción de cada orden (total o parcial, con
         remito y si vino conforme).
      4. La factura se asocia a la orden de compra (Pagos, como siempre).
-   El estado de la solicitud se calcula con todo eso (no se tipea), y la
+   El estado de la solicitud se calcula con todo eso (Compras además puede
+   marcarla En camino o Demorado), y la
    pestaña "Seguimiento" cruza pedido / recibido / facturado.
    Tablas: solicitudes_compra, recepciones (base-de-datos/seguimiento-compras.sql)
    y ordenes_compra.items / entrega_prevista. No se borra nada: se anula
@@ -23,9 +24,10 @@
   var UNIDADES = ['Unidad', 'Caja', 'Paquete', 'Kg', 'Litro', 'Metro', 'Rollo', 'Par', 'Juego', 'Servicio'];
   var ESTADOS = {
     pendiente: 'Pendiente', cotizando: 'Cotizando', en_compra: 'En compra', comprada: 'Comprada',
+    en_camino: 'En camino', demorado: 'Demorado',
     parcial: 'Recibida parcial', entregada: 'Entregada', rechazada: 'Rechazada', anulada: 'Anulada'
   };
-  var ABIERTAS = ['pendiente', 'cotizando', 'en_compra', 'comprada', 'parcial'];
+  var ABIERTAS = ['pendiente', 'cotizando', 'en_compra', 'comprada', 'en_camino', 'demorado', 'parcial'];
 
   var S = { sol: [], rec: [], cargado: false, cargando: null, ultima: 0, sinTablas: false, suscripto: false,
     editSol: null, editRec: null, recArchivos: [],
@@ -148,7 +150,10 @@
   }
   function solicitudesDeOC(ocId) { return S.sol.filter(function (s) { return vigente(s) && s.items.some(function (it) { return it.oc_id === ocId; }); }); }
 
-  // ---------------- Estado de la solicitud (se calcula) ----------------
+  // ---------------- Estado de la solicitud ----------------
+  // Lo recibido manda (Recibida parcial / Entregada). Después vale lo que
+  // marcó Compras (En camino / Demorado / Rechazada) y, si no marcó nada, se
+  // calcula con las órdenes de compra (En compra / Comprada).
   function itemInfo(it) {
     var o = ocById(it.oc_id);
     if (!ocVigente(o)) o = null;
@@ -167,6 +172,7 @@
     var inf = its.map(itemInfo);
     if (inf.every(function (x) { return x.completo; })) return 'entregada';
     if (inf.some(function (x) { return x.completo || x.recibido > 0; })) return 'parcial';
+    if (s.estado === 'en_camino' || s.estado === 'demorado') return s.estado;
     if (inf.every(function (x) { return x.oc; })) return 'comprada';
     if (inf.some(function (x) { return x.oc; })) return 'en_compra';
     return s.estado === 'cotizando' ? 'cotizando' : 'pendiente';
@@ -185,11 +191,28 @@
       var x = itemInfo(it);
       if (x.oc && !x.completo && x.oc.entregaPrevista && x.oc.entregaPrevista < h && (!lim || x.oc.entregaPrevista < lim)) lim = x.oc.entregaPrevista;
     });
-    return lim ? { desde: lim, dias: G.difDias(lim, h) } : null;
+    if (lim) return { desde: lim, dias: G.difDias(lim, h) };
+    // Marcada "Demorado" por Compras aunque todavía no se haya pasado la fecha
+    return s.estado === 'demorado' ? { desde: '', dias: 0 } : null;
   }
   function badgeEstado(s) {
     var e = estadoSol(s), d = demora(s);
-    return '<span class="oc-badge ' + e + '">' + ESTADOS[e] + '</span>' + (d ? '<span class="oc-badge demorada" title="Atrasada desde el ' + fmtFecha(d.desde) + '">⏰ ' + d.dias + ' día' + (d.dias === 1 ? '' : 's') + '</span>' : '');
+    return '<span class="oc-badge ' + e + '">' + ESTADOS[e] + '</span>' + (!d ? '' : d.desde ? '<span class="oc-badge demorada" title="Atrasada desde el ' + fmtFecha(d.desde) + '">⏰ ' + d.dias + ' día' + (d.dias === 1 ? '' : 's') + '</span>'
+      : e !== 'demorado' ? '<span class="oc-badge demorada" title="Compras la marcó demorada">⏰ demorada</span>' : '');
+  }
+  // Opciones de "Estado" al gestionar: solo las que tienen efecto. La primera,
+  // cuando ya hay órdenes o recepciones, es el estado que se calcula solo.
+  function llenarEstadoSel(s) {
+    var sel = $('sol-estado-sel'), calc = estadoSol(Object.assign({}, s, { estado: 'cotizando' }));
+    var ops = calc === 'cotizando' ? [['pendiente', 'Pendiente'], ['cotizando', 'Cotizando']] : [['auto', ESTADOS[calc]]];
+    if (calc !== 'entregada') {
+      if (calc !== 'parcial') ops.push(['en_camino', 'En camino']);
+      ops.push(['demorado', calc === 'parcial' ? 'Demorado (lo que falta)' : 'Demorado']);
+    }
+    if (calc !== 'entregada' || s.estado === 'rechazada') ops.push(['rechazada', 'Rechazada (no se compra)']);
+    sel.innerHTML = ops.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
+    sel.value = ops.some(function (o) { return o[0] === s.estado; }) ? s.estado : ops[0][0];
+    sel.disabled = ops.length === 1;
   }
   function resumenItems(s, max) {
     var its = itemsVig(s);
@@ -319,7 +342,7 @@
     var compras = esCompras();
     $('sol-modal').classList.toggle('con-compras', compras || e.items.some(function (it) { return it.oc_id || it.proveedor_id; }));
     $('sol-compras').hidden = !compras || !vigente(e);
-    $('sol-estado-sel').value = e.estado === 'cotizando' || e.estado === 'rechazada' ? e.estado : 'pendiente';
+    llenarEstadoSel(e);
     $('sol-entrega').value = e.necesaria_para || '';
     $('sol-notas-compras').value = e.notas_compras || '';
     var est = $('sol-estado');
@@ -433,6 +456,8 @@
         it.proveedor_id = p.id;
       }
       var est = $('sol-estado-sel').value;
+      // "auto": sigue las órdenes y recepciones (se saca la marca manual, si había)
+      if (est === 'auto') est = e.estado === 'pendiente' ? 'pendiente' : 'cotizando';
       if (est !== e.estado) e.gestiona = G.usuario() || e.gestiona;
       e.estado = est;
       e.notas_compras = $('sol-notas-compras').value.trim();
@@ -834,7 +859,7 @@
     var perTxt = periodo ? 'últimos ' + periodo + ' días' : 'desde el inicio';
     $('sg-kpis').innerHTML =
       kpi('Solicitudes abiertas', String(c.abiertas.length), c.sinComprar + ' sin orden de compra todavía') +
-      kpi('Demoradas', String(c.demoradas.length), c.demoradas.length ? 'la más atrasada: ' + c.demoradas[0].d.dias + ' días' : 'todo en fecha', c.demoradas.length > 0) +
+      kpi('Demoradas', String(c.demoradas.length), !c.demoradas.length ? 'todo en fecha' : c.demoradas[0].d.dias ? 'la más atrasada: ' + c.demoradas[0].d.dias + ' días' : 'marcadas por Compras', c.demoradas.length > 0) +
       kpi('Entregadas', String(c.entregadas.length), c.aTiempo.length ? Math.round(c.okTiempo.length / c.aTiempo.length * 100) + '% a tiempo · ' + perTxt : perTxt) +
       kpi('Solicitud → entrega', fmtDias(c.diasSol), 'promedio · pedido al proveedor → entrega: ' + fmtDias(c.diasOC)) +
       kpi('Solicitudes del período', String(c.enPer.length), perTxt) +
@@ -845,7 +870,7 @@
     $('sg-demoradas').innerHTML = tabla([{ t: 'N°' }, { t: 'Sector' }, { t: 'Pedido' }, { t: 'Para' }, { t: 'Atraso', n: true }, { t: 'Estado' }, { t: 'Proveedor / OC' }],
       c.demoradas.slice(0, 30).map(function (x) {
         var po = provsYOCs(x.s);
-        return { attr: ' data-sol="' + esc(x.s.id) + '"', c: [solLabel(x.s), esc(x.s.sector), '<span class="sc-items-cell">' + resumenItems(x.s, 1) + '</span>', fmtFechaCorta(x.d.desde), x.d.dias + ' d',
+        return { attr: ' data-sol="' + esc(x.s.id) + '"', c: [solLabel(x.s), esc(x.s.sector), '<span class="sc-items-cell">' + resumenItems(x.s, 1) + '</span>', fmtFechaCorta(x.d.desde || x.s.necesaria_para), x.d.desde ? x.d.dias + ' d' : '—',
           '<span class="oc-badge ' + estadoSol(x.s) + '">' + ESTADOS[estadoSol(x.s)] + '</span>', esc(po.provs.join(', ') || '—') + (po.ocs.length ? '<span class="sc-sub">' + esc(po.ocs.join(', ')) + '</span>' : '')] };
       }), '✔ No hay solicitudes demoradas.');
     var sect = Object.keys(c.porSector).map(function (k) { return c.porSector[k]; }).sort(function (a, b) { return b.total - a.total; });
@@ -868,7 +893,7 @@
   }
 
   // ---------------- Exportar en formato RG-0708 ----------------
-  var RG_ESTADO = { pendiente: 'Pendiente', cotizando: 'Cotizando', rechazada: 'Rechazado' };
+  var RG_ESTADO = { pendiente: 'Pendiente', cotizando: 'Cotizando', en_camino: 'En Camino', demorado: 'Demorado', rechazada: 'Rechazado' };
   function exportarRG() {
     var lista = filtradas().filter(vigente).sort(function (a, b) { return (a.numero || 0) - (b.numero || 0); });
     if (!lista.length) { toast('No hay solicitudes para exportar con estos filtros.'); return; }

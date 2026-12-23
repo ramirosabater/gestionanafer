@@ -4388,6 +4388,19 @@
   });
 
 
+  // Uno o más emails separados con ";", sin espacios. Acepta también coma,
+  // espacio o renglón como separador y lo deja prolijo; saca los repetidos.
+  function parseEmails(txt){
+    var lista = [], malos = [];
+    String(txt||'').split(/[;,\s]+/).forEach(function(x){
+      if(!x) return;
+      if(!/^[^@\s;,<>\/]+@[^@\s;,<>\/]+\.[^@\s;,<>\/.]+$/.test(x)) malos.push(x);
+      if(!lista.some(function(y){ return y.toLowerCase()===x.toLowerCase(); })) lista.push(x);
+    });
+    return {texto: lista.join(';'), malos: malos};
+  }
+  document.getElementById('pm-email').addEventListener('change', function(){ this.value = parseEmails(this.value).texto; });
+
   function openProveedorModal(id){
     state.editingProveedorId = id || null;
     var p = id ? state.proveedores.find(function(x){ return x.id===id; }) : null;
@@ -4430,6 +4443,13 @@
   document.getElementById('pm-save').addEventListener('click', function(){
     var nombre = document.getElementById('pm-nombre').value.trim();
     if(!nombre){ showToast('Ingresá el nombre del proveedor.'); return; }
+    var emails = parseEmails(document.getElementById('pm-email').value);
+    document.getElementById('pm-email').value = emails.texto;
+    if(emails.malos.length){
+      showToast('Revisá el email: "'+emails.malos.join('", "')+'" no es válido. Si hay más de uno, separalos con ; y sin espacios.', 7000);
+      document.getElementById('pm-email').focus();
+      return;
+    }
     var id = state.editingProveedorId;
     var isNew = !id;
     if(isNew) id = generateProveedorId(nombre);
@@ -4438,7 +4458,7 @@
       cuit: document.getElementById('pm-cuit').value.trim(),
       contacto: document.getElementById('pm-contacto').value.trim(),
       telefono: document.getElementById('pm-telefono').value.trim(),
-      email: document.getElementById('pm-email').value.trim(),
+      email: emails.texto,
       direccion: document.getElementById('pm-direccion').value.trim(),
       banco: document.getElementById('pm-banco').value.trim(),
       cbu: document.getElementById('pm-cbu').value.trim(),
@@ -5371,7 +5391,7 @@
       anulado: anul ? anulacionTexto(o) : null,
       bloques:[
         { titulo:'Proveedor', html:'<div class="cols">'+impKV([['Proveedor', p.nombre||proveedorNombre(o.proveedorId)], ['CUIT', p.cuit], ['Contacto', p.contacto]])+
-          impKV([['Teléfono', p.telefono], ['Email', p.email], ['Domicilio', [p.direccion, p.localidad, p.provincia].filter(Boolean).join(', ')]])+'</div>' },
+          impKV([['Teléfono', p.telefono], ['Email', (p.email||'').replace(/;/g, '; ')], ['Domicilio', [p.direccion, p.localidad, p.provincia].filter(Boolean).join(', ')]])+'</div>' },
         { titulo:'Detalle del pedido', html:'<div class="texto">'+esc(o.descripcion||'—')+'</div>' },
         { html: impTotales([['Importe estimado', fmtMoney(o.monto), 'total']].concat((function(){
             if(anul) return [];

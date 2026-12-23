@@ -371,6 +371,8 @@
   /* Seguimiento de compras: solicitudes, recepciones y tablero (noviembre 2026) */
   .oc-badge.cotizando{background:color-mix(in srgb, #7c3aed 14%, var(--surface)); color:#7c3aed;}
   .oc-badge.en_compra, .oc-badge.comprada{background:color-mix(in srgb, var(--accent) 16%, var(--surface)); color:var(--accent);}
+  .oc-badge.en_camino{background:color-mix(in srgb, #0891b2 16%, var(--surface)); color:#0891b2;}
+  .oc-badge.demorado{background:color-mix(in srgb, var(--danger) 12%, var(--surface)); color:var(--danger);}
   .oc-badge.entregada{background:color-mix(in srgb, var(--chart-route) 16%, var(--surface)); color:var(--chart-route);}
   .oc-badge.rechazada{background:var(--surface-2); color:var(--muted);}
   .oc-badge.demorada{background:color-mix(in srgb, var(--danger) 12%, var(--surface)); color:var(--danger); margin-left:4px;}
@@ -1808,7 +1810,8 @@
         <option value="pendiente">Pendiente</option>
         <option value="cotizando">Cotizando</option>
         <option value="en_compra">En compra</option>
-        <option value="comprada">Comprada (en camino)</option>
+        <option value="comprada">Comprada</option>
+        <option value="en_camino">En camino</option>
         <option value="parcial">Recibida parcial</option>
         <option value="entregada">Entregada</option>
         <option value="rechazada">Rechazada</option>
@@ -2672,7 +2675,7 @@
       <div class="field"><label for="pm-telefono">Teléfono</label><input type="text" id="pm-telefono" maxlength="30"></div>
     </div>
     <div class="crew-fields">
-      <div class="field"><label for="pm-email">Email</label><input type="text" id="pm-email" maxlength="80"></div>
+      <div class="field"><label for="pm-email">Email (si hay más de uno, separados con ;)</label><input type="text" id="pm-email" maxlength="500" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="ventas@proveedor.com;pagos@proveedor.com"></div>
       <div class="field"><label for="pm-direccion">Dirección</label><input type="text" id="pm-direccion" maxlength="100"></div>
     </div>
     <div class="crew-fields">

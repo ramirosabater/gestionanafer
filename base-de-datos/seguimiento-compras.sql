@@ -32,7 +32,7 @@ create table if not exists solicitudes_compra (
   motivo           text not null default '',      -- para qué / observaciones del sector
   -- [{id, descripcion, articulo_id, cantidad, unidad, proveedor_id, precio, oc_id, cancelado}]
   items            jsonb not null default '[]'::jsonb,
-  estado           text not null default 'pendiente',  -- pendiente | cotizando | rechazada (lo demás se calcula)
+  estado           text not null default 'pendiente',  -- pendiente | cotizando | en_camino | demorado | rechazada (lo demás se calcula)
   notas_compras    text not null default '',
   gestiona         text not null default '',      -- quién de Compras la tomó
   creado           timestamptz not null default now(),

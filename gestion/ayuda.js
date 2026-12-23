@@ -74,12 +74,12 @@
       { titulo: "Pedir una compra (solicitud)", pasos: [
         { t: "Lo que necesita cada sector se pide en <b>Solicitudes</b> (reemplaza la planilla RG-0708). Cada jefe de sector entra con su usuario.", ir: ["#tab-solicitudes", '#subtabs-solicitudes .stabbtn[data-sub="solicitudes"]'], foco: "#sc-nueva" },
         { t: "Con <b>+ Nueva solicitud</b> elegís el sector, para cuándo se necesita (y si es 🔥 urgente) y cargás cada ítem: qué es, cuánto y la unidad. Si el insumo está en la base de artículos, te lo propongo al escribir." },
-        { t: "El <b>estado</b> se actualiza solo: Pendiente → Cotizando → Comprada (ya tiene orden de compra) → Recibida parcial → Entregada. Si se pasa de la fecha en que se necesitaba, aparece <b>⏰ demorada</b> con los días de atraso.", foco: "#sc-f-estado" },
+        { t: "El <b>estado</b> se actualiza solo: Pendiente → Cotizando → Comprada (ya tiene orden de compra) → Recibida parcial → Entregada. Compras también la puede marcar <b>En camino</b> o <b>Demorado</b>. Si se pasa de la fecha en que se necesitaba, aparece <b>⏰ demorada</b> con los días de atraso.", foco: "#sc-f-estado" },
         { t: "Con <b>Las mías</b> ves solo lo que pediste vos. Mientras Compras no generó la orden, podés corregir o anular tu solicitud.", foco: "#sc-f-mias" },
       ] },
       { titulo: "Comprar y recibir (Compras)", pasos: [
         { t: "Compras abre cada solicitud desde <b>Solicitudes</b>: la pasa a <b>Cotizando</b>, elige el <b>proveedor</b> de cada ítem y, si lo sabe, el precio.", ir: ["#tab-solicitudes", '#subtabs-solicitudes .stabbtn[data-sub="solicitudes"]'], foco: "#sc-table" },
-        { t: "<b>🧾 Generar orden de compra</b> arma una orden por proveedor con esos ítems y la <b>entrega prevista</b>. La orden queda en Compras → Órdenes de compra, con los ítems y la solicitud de origen." },
+        { t: "<b>🧾 Generar orden de compra</b> arma una orden por proveedor con esos ítems y la <b>entrega prevista</b>. La orden queda en Compras → Órdenes de compra, con los ítems y la solicitud de origen. Después, en <b>Estado</b> podés marcar la solicitud <b>En camino</b> o <b>Demorado</b>; cuando registrás la recepción cambia sola." },
         { t: "Cuando llega la mercadería, en <b>Recepciones</b> (o desde la orden, <b>📦 Registrar recepción</b>) elegís la orden, el remito y cuánto llegó de cada ítem. Si llegó una parte, queda <b>parcial</b> y se espera el resto; si no va a llegar lo que falta, tildá “dar la orden por completa”.", ir: '#subtabs-solicitudes .stabbtn[data-sub="recepciones"]', foco: "#rc-nueva" },
         { t: "Si vino dañado, equivocado o de más, tildá <b>⚠ Vino con diferencias</b> y contalo en Observaciones. Podés adjuntar la foto del remito (va a Drive, Administración › Remitos)." },
         { t: "Cuando llega todo, la orden de compra pasa sola a <b>Recibida</b>. La factura se asocia a la orden como siempre (Pagos → Facturas, campo Orden de compra)." },
@@ -145,7 +145,7 @@
       ] },
       { titulo: "Proveedores y órdenes de compra", pasos: [
         { t: "En <b>Compras → Proveedores</b> buscás por nombre, CUIT o código.", ir: ["#tab-compras", '#subtabs-compras .stabbtn[data-sub="proveedores"]'], foco: "#proveedores-search" },
-        { t: "En la ficha del proveedor se define la <b>condición en Ganancias</b> y el <b>régimen</b> (sin régimen no se retiene), si es <b>★ prioritario</b>, si es <b>⛽ de combustible</b> y sus imputaciones habituales.", foco: "#new-proveedor-btn" },
+        { t: "En la ficha del proveedor se define la <b>condición en Ganancias</b> y el <b>régimen</b> (sin régimen no se retiene), si es <b>★ prioritario</b>, si es <b>⛽ de combustible</b> y sus imputaciones habituales. En <b>Email</b> podés poner varios, separados con <b>;</b>.", foco: "#new-proveedor-btn" },
         { t: "En <b>Órdenes de compra</b> registrás lo que se pide; después la factura se puede asociar a la orden.", ir: '#subtabs-compras .stabbtn[data-sub="ocs"]', foco: "#new-oc-btn" },
         { t: "La columna <b>Pago</b> dice si la orden está <b>Sin pagar</b>, con <b>Pago parcial</b> o <b>Pagada</b>: suma lo pagado de sus facturas y los anticipos hechos a cuenta de ella. Adentro de la orden ves el detalle y lo que falta.", foco: "#oc-table" },
         { t: "En <b>Artículos</b> está la base de artículos (código, descripción, unidad y categoría), con cuánto se compró y el último precio. Es la base que va a usar Stock.", ir: '#subtabs-compras .stabbtn[data-sub="articulos"]', foco: "#new-articulo-btn" },

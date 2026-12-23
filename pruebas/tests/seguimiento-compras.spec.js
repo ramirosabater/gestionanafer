@@ -177,3 +177,68 @@ test("tablero: demoradas, facturado sin recepción y diferencias; exporta RG-070
   expect(lineas.find((l) => l.includes(";3;Calidad;"))).toContain(";Entregado;02/10/2026;05/10/2026;");
   expect(errores).toEqual([]);
 });
+
+test("Compras marca En camino / Demorado con la orden ya hecha, se guarda, y la recepción manda", async ({ page }) => {
+  const OC = { id: "oc_7", numero: 7, proveedor_id: "bien", fecha: "2026-09-20", descripcion: "SC-0001", monto: 100, estado: "aprobada",
+    items: [{ item_id: "it_a", solicitud_id: "sol_1", descripcion: "Guantes de nitrilo", cantidad: 10, unidad: "Caja", precio: 10 }], entrega_prevista: "2099-01-01" };
+  const sol = { ...SOL, estado: "cotizando", items: [{ ...SOL.items[0], proveedor_id: "bien", oc_id: "oc_7" }] };
+  const errores = await abrirGestion(page, baseDePrueba({ ...datosCompras({ ordenes_compra: [OC] }), solicitudes_compra: [sol, { ...SOL, id: "sol_2", numero: 2 }], recepciones: [] }), { email: "compras@anafer.test" });
+  await page.click("#tab-solicitudes");
+  await page.click('#subtabs-solicitudes .stabbtn[data-sub="solicitudes"]');
+  const fila = page.locator("#sc-body tr", { hasText: "SC-0001" });
+  const sel = page.locator("#sol-estado-sel");
+  const marcar = async (v) => { await fila.click(); await sel.selectOption(v); await page.click("#sol-save"); await expect(page.locator("#sol-overlay")).not.toHaveClass(/show/); };
+  await expect(fila).toContainText("Comprada");
+  await fila.click();
+  await expect(sel.locator("option")).toHaveText(["Comprada", "En camino", "Demorado", "Rechazada (no se compra)"]);
+  await expect(sel).toHaveValue("auto");
+  await page.click("#sol-cancel");
+  await marcar("en_camino");
+  expect((await ultima(page, "solicitudes_compra")).pop().estado).toBe("en_camino");
+  await expect(fila).toContainText("En camino");
+  await marcar("demorado");
+  await expect(fila).toContainText("Demorado");
+  await page.selectOption("#sc-f-estado", "demoradas");
+  await expect(page.locator("#sc-body tr")).toHaveCount(1);
+  await page.selectOption("#sc-f-estado", "abiertas");
+  await fila.click();
+  await expect(sel).toHaveValue("demorado");
+  await page.click("#sol-cancel");
+  await marcar("auto");
+  await expect(fila).toContainText("Comprada");
+  // sin orden de compra también se puede
+  const f2 = page.locator("#sc-body tr", { hasText: "SC-0002" });
+  await f2.click();
+  await expect(sel.locator("option")).toHaveText(["Pendiente", "Cotizando", "En camino", "Demorado", "Rechazada (no se compra)"]);
+  await page.click("#sol-cancel");
+  // llega todo: Entregada, aunque estuviera marcada
+  await marcar("demorado");
+  await page.click('#subtabs-solicitudes .stabbtn[data-sub="recepciones"]');
+  await page.click("#rc-nueva");
+  await page.selectOption("#rec-oc", "oc_7");
+  await page.click("#rec-save");
+  await expect(page.locator("#rec-overlay")).not.toHaveClass(/show/);
+  await page.click('#subtabs-solicitudes .stabbtn[data-sub="solicitudes"]');
+  await page.selectOption("#sc-f-estado", "");
+  await expect(fila).toContainText("Entregada");
+  await fila.click();
+  await expect(sel).toBeDisabled();
+  expect(errores).toEqual([]);
+});
+
+test("proveedor con varios emails: separados con ; sin espacios, y avisa si uno está mal", async ({ page }) => {
+  const errores = await abrirGestion(page, baseDePrueba(datosCompras({})), { email: "compras@anafer.test" });
+  await page.click("#tab-compras");
+  await page.click('#subtabs-compras .stabbtn[data-sub="proveedores"]');
+  await page.click("#new-proveedor-btn");
+  await page.fill("#pm-nombre", "Prueba Emails");
+  await page.fill("#pm-email", "ventas@prueba.com ; pagos@prueba");
+  await page.click("#pm-save");
+  await expect(page.locator("#toast")).toContainText('"pagos@prueba" no es válido');
+  await expect(page.locator("#proveedor-overlay")).toHaveClass(/show/);
+  await page.fill("#pm-email", " ventas@prueba.com ;  pagos@prueba.com.ar; ");
+  await page.click("#pm-save");
+  await expect(page.locator("#proveedor-overlay")).not.toHaveClass(/show/);
+  expect((await ultima(page, "proveedores")).pop().email).toBe("ventas@prueba.com;pagos@prueba.com.ar");
+  expect(errores).toEqual([]);
+});
