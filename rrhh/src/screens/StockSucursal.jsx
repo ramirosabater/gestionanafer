@@ -38,6 +38,9 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
   const [d, setD] = useState(nuevo);
   const [enviando, setEnviando] = useState(false);
   const [msg, setMsg] = useState(null);
+  // Autosuma: tocando cantidades se marcan y abajo se ve la suma por producto (como en Excel)
+  const [sel, setSel] = useState({});
+  const marcar = (k) => setSel((x) => { const y = { ...x }; if (y[k]) delete y[k]; else y[k] = true; return y; });
   // Al abrir (y después de guardar) se ve lo último y el renglón para cargar, no el principio
   const planilla = useRef(null);
   const cantCargas = (P.cargas || []).length;
@@ -132,7 +135,7 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
           </div>
           <button onClick={onVolver} className="text-sm font-semibold text-[#223c7e]">← Volver</button>
         </div>
-        <p className="px-4 text-[12px] text-[#5c6b78] mb-2">Igual que la planilla: cada renglón es un movimiento. <b className="text-[#15803d]">+ entra</b>, <b className="text-[#b91c1c]">− sale</b>. Cargá el renglón amarillo de abajo y tocá <b>Guardar</b>. Deslizá a los costados para ver todos los productos.</p>
+        <p className="px-4 text-[12px] text-[#5c6b78] mb-2">Igual que la planilla: cada renglón es un movimiento. <b className="text-[#15803d]">+ entra</b>, <b className="text-[#b91c1c]">− sale</b>. Cargá el renglón amarillo de abajo y tocá <b>Guardar</b>. Deslizá a los costados para ver todos los productos. <b>Σ</b> Tocá cantidades para sumarlas.</p>
 
         {envios.map((e) => (
           <div key={e.id} className="mx-4 mb-2 rounded-xl border border-[#fcd34d] bg-[#fffbeb] px-3 py-2.5" data-envio>
@@ -195,7 +198,8 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
                       {c.modificado && <span className="ml-1 text-[10px] font-bold px-1 rounded bg-[#fef3c7] text-[#92400e]">corregido</span>}
                       {c.observaciones && <span title={c.observaciones}> 💬</span>}
                     </td>
-                    {productos.map((p) => <td key={p} className={`${tdNum} ${colorNum((c.cantidades || {})[p])}`}>{num((c.cantidades || {})[p])}</td>)}
+                    {productos.map((p) => { const k = c.id + "|" + p; return <td key={p} onClick={() => marcar(k)} data-sel={k}
+                      className={`${tdNum} cursor-pointer select-none ${colorNum((c.cantidades || {})[p])} ${sel[k] ? "!bg-[#dbeafe] shadow-[inset_0_0_0_2px_#2563eb]" : ""}`}>{num((c.cantidades || {})[p])}</td>; })}
                     <td className={tdIzq}>
                       {ed && <span className="flex gap-2 text-[11px] font-semibold"><button className="text-[#223c7e]" onClick={() => editar(c)}>✎</button><button className="text-[#b91c1c]" onClick={() => anular(c)}>Anular</button></span>}
                     </td>
@@ -232,6 +236,21 @@ export default function StockSucursal({ empleado, pin, permisos, onVolver, onRef
             </tbody>
           </table>
         </div>
+
+        {(() => {
+          const por = {};
+          Object.keys(sel).forEach((k) => { const i = k.lastIndexOf("|"), id = k.slice(0, i), p = k.slice(i + 1), c = cargas.find((x) => x.id === id); if (!c) return;
+            por[p] = por[p] || { suma: 0, n: 0 }; por[p].suma += Number((c.cantidades || {})[p] || 0); por[p].n++; });
+          const ps = Object.keys(por);
+          if (!ps.length) return null;
+          return (
+            <div className="fixed left-1/2 -translate-x-1/2 bottom-4 z-50 flex flex-wrap gap-x-4 gap-y-1 items-center bg-[#1e3a8a] text-white rounded-2xl px-4 py-2.5 shadow-xl max-w-[94vw]" data-stock-suma>
+              <b>Σ</b>
+              {ps.map((p) => <span key={p} className="text-[15px]"><b>{p}</b> {Number(por[p].suma).toLocaleString("es-AR")} <small className="opacity-75">({por[p].n} {por[p].n === 1 ? "celda" : "celdas"})</small></span>)}
+              <button onClick={() => setSel({})} className="text-xs font-bold bg-white/15 rounded-lg px-2.5 py-1">✕ Limpiar</button>
+            </div>
+          );
+        })()}
 
         <div className="px-4 py-3 max-w-2xl">
           {d.id && <p className="text-xs font-bold text-[#92400e] bg-[#fef3c7] rounded-lg px-3 py-2 mb-2">✎ Corrigiendo el renglón marcado · <button className="underline" onClick={() => setD(nuevo())}>cancelar</button></p>}

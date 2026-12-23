@@ -21,6 +21,8 @@
   var S = { filas: [], clave: '', listas: { productos: [], movimientos: [], sucursales: [] }, saldos: [], hoy: {}, cargado: false, cargando: null, error: '', edit: null };
   var F = { sucursal: '', mes: '', concepto: '', anulados: false };
   var esc = G.esc;
+  // Autosuma, como en Excel: se marcan celdas (clic, Ctrl+clic o arrastrando por la columna) y abajo se ve la suma por producto
+  var SEL = {}, ARR = null;
   var MOTIVOS = { dia_cerrado: 'Ese día ya está cerrado.', falta_motivo: 'Para cargar o corregir un día cerrado contá el motivo.', sin_cantidades: 'No cargaste ninguna cantidad.',
     concepto: 'Elegí qué movimiento es (la mercadería).', sucursal: 'Elegí la sucursal.', fecha: 'Revisá la fecha (no puede ser futura).', sin_permiso: 'Tu perfil no puede corregir el stock.',
     no_existe: 'Ese movimiento ya no existe (¿lo anularon?).', falta_referencia: 'Completá la referencia (nº de remito, factura, revendedor…).', tipo_autorizado: 'Ese movimiento solo lo carga un usuario autorizado.' };
@@ -127,7 +129,7 @@
     }).join('');
     var una = !!F.sucursal;
     ['stk-f-mes-l', 'stk-f-con-l', 'stk-f-anul-l'].forEach(function (id) { $(id).style.display = una ? '' : 'none'; });
-    $('stk-nota').innerHTML = una ? 'ⓘ Igual que la planilla: + entra, <span style="color:var(--danger)">− sale</span>. El STOCK ACTUAL es la suma de todos los movimientos de la sucursal (no solo del mes). Hacé clic en un movimiento para corregirlo o anularlo; ✎ = tiene correcciones (quién, cuándo, qué había y el motivo). 🔒 = día cerrado. Nada se borra: se anula con motivo.'
+    $('stk-nota').innerHTML = una ? 'ⓘ Igual que la planilla: + entra, <span style="color:var(--danger)">− sale</span>. El STOCK ACTUAL es la suma de todos los movimientos de la sucursal (no solo del mes). Hacé clic en la fecha o la mercadería de un movimiento para corregirlo o anularlo. <b>Σ Autosuma:</b> clic en una cantidad o arrastrá por la columna para sumar (Ctrl+clic suma celdas sueltas; Esc limpia). ✎ = tiene correcciones (quién, cuándo, qué había y el motivo). 🔒 = día cerrado. Nada se borra: se anula con motivo.'
       : 'ⓘ Stock actual de cada sucursal (suma de todos sus movimientos). Hacé clic en una sucursal para abrir su planilla.';
     if (una) pintarPlanilla(); else pintarGeneral();
     if (window.ProductosAnafer && window.ProductosAnafer.aplicar) window.ProductosAnafer.aplicar($('stk-tabla'));
@@ -159,7 +161,7 @@
       var ref = c.referencia || '';
       return '<tr class="day-row' + (c.anulado_en ? ' anulada' : '') + '" data-id="' + esc(c.id) + '"><td class="sticky">' + fF(c.fecha) + '</td>' +
         '<td class="sticky2">' + (ref ? esc(ref) + '<span class="stk-tipo">' + esc(c.concepto) + '</span>' : esc(c.concepto)) + (c.observaciones ? ' <span title="' + esc(c.observaciones) + '">💬</span>' : '') + '</td>' +
-        cols.map(function (p) { return celda((c.cantidades || {})[p]); }).join('') +
+        cols.map(function (p) { var k = c.id + '|' + p; return celda((c.cantidades || {})[p], (SEL[k] ? 'sel' : '') + '" data-sel="' + esc(k)); }).join('') +
         '<td class="stk-quien">' + esc(String(c.creado_por || '').replace(/^Legajo \d+ · /, '')) + '</td>' +
         '<td class="stk-marcas">' + (c.anulado_en ? '<span class="stk-tag anul" title="' + esc('Anulado: ' + c.motivo_anulacion) + '">Anulado</span>' : '') +
           (mod && !c.anulado_en ? '<span class="stk-tag mod" title="Tiene correcciones: abrilo para ver el historial">✎ ' + mod + '</span>' : '') + (cerr ? '<span title="Día cerrado">🔒</span>' : '') + '</td></tr>';
@@ -178,6 +180,7 @@
     $('stk-tabla').innerHTML = '<thead>' + actual + head + '</thead><tbody>' + (cuerpo || '<tr><td colspan="' + (cols.length + 4) + '" class="stk-vacio">' + (S.clave ? 'No hay movimientos en este mes.' : 'Cargando…') + '</td></tr>') + nueva + '</tbody>' + (pie ? '<tfoot>' + pie + '</tfoot>' : '');
     $('stk-carga-pie').hidden = !nueva;
     if (nueva) tipoNuevo();
+    pintarSuma();
     // Al abrir una sucursal o un mes, mostrar lo último (y el renglón para cargar), no el principio del mes
     if (S.clave && S.abajo !== S.clave) { S.abajo = S.clave; var w = $('stk-tabla').parentNode; w.scrollTop = w.scrollHeight; }
   }
@@ -186,6 +189,30 @@
     suc.innerHTML = '<option value="">Todas · stock general</option>' + sucursales().map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('');
     con.innerHTML = '<option value="">Todas</option>' + tipos().map(function (t) { return '<option>' + esc(t.nombre) + '</option>'; }).join('');
     suc.value = F.sucursal; con.value = F.concepto;
+  }
+
+  function pintarSuma() {
+    var b = $('stk-suma'); if (!b) return;
+    var por = {}, n = 0;
+    Object.keys(SEL).forEach(function (k) {
+      var i = k.lastIndexOf('|'), id = k.slice(0, i), p = k.slice(i + 1), c = S.filas.find(function (x) { return x.id === id; });
+      if (!c) { delete SEL[k]; return; }
+      por[p] = por[p] || { suma: 0, n: 0 }; por[p].suma += Number((c.cantidades || {})[p] || 0); por[p].n++; n++;
+    });
+    b.hidden = !n;
+    b.innerHTML = n ? '<b>Σ</b> ' + Object.keys(por).map(function (p) { return '<span class="stk-suma-p"><b>' + esc(p) + '</b> ' + ent(por[p].suma) + ' <small>(' + por[p].n + ' celda' + (por[p].n === 1 ? '' : 's') + ')</small></span>'; }).join('') +
+      '<button class="btn" id="stk-suma-x" title="Esc">✕ Limpiar</button>' : '';
+    Array.prototype.forEach.call(document.querySelectorAll('#stk-tabla td[data-sel]'), function (td) { td.classList.toggle('sel', !!SEL[td.dataset.sel]); });
+  }
+  function limpiarSuma() { SEL = {}; pintarSuma(); }
+  // Arrastrar: marca de la celda donde empezó hasta la actual, en la misma columna
+  function marcarRango(desde, hasta) {
+    var tds = Array.prototype.slice.call(document.querySelectorAll('#stk-tabla td[data-sel]')).filter(function (td) { return td.dataset.sel.split('|').pop() === desde.prod; });
+    var ids = tds.map(function (td) { return td.dataset.sel; }), a = ids.indexOf(desde.k), z = ids.indexOf(hasta);
+    if (a < 0 || z < 0) return;
+    SEL = Object.assign({}, desde.base);
+    for (var i = Math.min(a, z); i <= Math.max(a, z); i++) SEL[ids[i]] = true;
+    pintarSuma();
   }
 
   // ---------------- Fila nueva (como un renglón de la planilla) ----------------
@@ -389,7 +416,7 @@
   }
 
   // ---------------- Arranque ----------------
-  function elegirSucursal(s) { F.sucursal = s; $('stk-f-suc').value = s; render(); cargarFilas().then(render); }
+  function elegirSucursal(s) { SEL = {}; F.sucursal = s; $('stk-f-suc').value = s; render(); cargarFilas().then(render); }
   function armar() {
     if (!$('view-stock')) return;
     F.mes = ahoraAR().fecha.slice(0, 7); $('stk-f-mes').value = F.mes;
@@ -397,7 +424,21 @@
     $('stk-f-con').addEventListener('change', function () { F.concepto = this.value; render(); });
     $('stk-f-mes').addEventListener('change', function () { F.mes = this.value || ahoraAR().fecha.slice(0, 7); cargarFilas().then(render); });
     $('stk-f-anul').addEventListener('change', function () { F.anulados = this.checked; render(); });
+    $('stk-tabla').addEventListener('mousedown', function (e) {
+      var td = e.target.closest('td[data-sel]'); if (!td || e.button !== 0) return;
+      e.preventDefault();
+      var k = td.dataset.sel, multi = e.ctrlKey || e.metaKey;
+      var base = multi ? Object.assign({}, SEL) : {};
+      if (multi && SEL[k]) { delete SEL[k]; pintarSuma(); return; }
+      ARR = { k: k, prod: k.split('|').pop(), base: base };
+      marcarRango(ARR, k);
+    });
+    $('stk-tabla').addEventListener('mouseover', function (e) { if (!ARR) return; var td = e.target.closest('td[data-sel]'); if (td) marcarRango(ARR, td.dataset.sel); });
+    document.addEventListener('mouseup', function () { ARR = null; });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && Object.keys(SEL).length) limpiarSuma(); });
+    document.addEventListener('click', function (e) { if (e.target.id === 'stk-suma-x') limpiarSuma(); });
     $('stk-tabla').addEventListener('click', function (e) {
+      if (e.target.closest('td[data-sel]')) return;   // en las cantidades el clic marca para sumar; en la fecha o la mercadería abre el movimiento
       var g = e.target.closest('tr[data-suc]'); if (g) { elegirSucursal(g.dataset.suc); return; }
       var tr = e.target.closest('tr[data-id]'); if (tr) abrir(tr.dataset.id);
     });

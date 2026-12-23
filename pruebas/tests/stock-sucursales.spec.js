@@ -165,7 +165,7 @@ test("Gestión: stock general, planilla por sucursal, renglón nuevo y correcci�
   await expect.poll(async () => (await escrituras(page, "__rpc")).filter((x) => x[1] === "stock_guardar_gestion").map((x) => x[2]).pop())
     .toEqual({ p_id: null, p_sucursal: "KM5", p_fecha: HOY, p_concepto: "Venta del día", p_referencia: "", p_cantidades: { B20A: 25 }, p_obs: "", p_motivo: "" });
   // corregir
-  await page.locator('#stk-tabla tr[data-id="a1"]').click();
+  await page.locator('#stk-tabla tr[data-id="a1"] td.sticky').click();
   await expect(page.locator('#stkm-grid [data-prod="B20A"]')).toHaveValue("100");
   await expect(page.locator("#stkm-ref")).toHaveValue("RTO9562");
   await expect(page.locator("#stkm-motivo-f")).toBeHidden();           // el día está abierto
@@ -207,7 +207,7 @@ test("Gestión: con permiso Ver se mira pero no se corrige", async ({ page }) =>
   await page.selectOption("#stk-f-suc", "KM5");
   await expect(page.locator("#stk-tabla tr.stk-nueva")).toHaveCount(0);
   await expect(page.locator("#stk-carga-pie")).toBeHidden();
-  await page.locator('#stk-tabla tr[data-id="a2"]').click();
+  await page.locator('#stk-tabla tr[data-id="a2"] td.sticky').click();
   await expect(page.locator("#stkm-save")).toBeHidden();
   await expect(page.locator('#stkm-grid [data-prod="B20A"]')).toBeDisabled();
   expect(errores).toEqual([]);
@@ -299,4 +299,39 @@ test("fichaje: la sucursal ve el envío en camino y lo recibe (con diferencias)"
   await expect(page.locator("[data-stock-msg]")).toContainText("Envío recibido");
   const r = llamadas.filter((x) => x[0] === "stock_envio_recibir").map((x) => x[1]).pop();
   expect(r).toEqual({ p_legajo: 397, p_pin: "1234", p_id: "e9", p_cantidades: { B20A: 290, S1500: 20 }, p_obs: "faltaron 10" });
+});
+
+test("Gestión: autosuma marcando cantidades de una columna (clic, arrastre y Ctrl+clic)", async ({ page }) => {
+  const errores = await entrarGestion(page, "admin@anafer.test");
+  await page.selectOption("#stk-f-suc", "KM5");
+  await expect(page.locator("#stk-suma")).toBeHidden();
+  // B20A: a1 = 100, a2 = -30 → arrastrando de una a la otra suma 70
+  const c1 = page.locator('#stk-tabla td[data-sel="a1|B20A"]'), c2 = page.locator('#stk-tabla td[data-sel="a2|B20A"]');
+  await c1.hover(); await page.mouse.down(); await c2.hover(); await page.mouse.up();
+  await expect(page.locator("#stk-suma")).toContainText("B20A 70");
+  await expect(page.locator("#stk-suma")).toContainText("2 celdas");
+  await expect(page.locator("#stk-overlay")).not.toHaveClass(/show/);   // marcar no abre el movimiento
+  // Ctrl+clic suma otra columna aparte
+  await page.locator('#stk-tabla td[data-sel="a1|S1500"]').click({ modifiers: ["Control"] });
+  await expect(page.locator("#stk-suma")).toContainText("S1500 20");
+  await expect(page.locator("#stk-suma")).toContainText("B20A 70");
+  // un clic solo vuelve a empezar; Esc limpia
+  await c2.click();
+  await expect(page.locator("#stk-suma")).toContainText("B20A -30");
+  await expect(page.locator("#stk-suma")).not.toContainText("S1500");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#stk-suma")).toBeHidden();
+  expect(errores).toEqual([]);
+});
+
+test("fichaje: tocando cantidades se ve la suma", async ({ page }) => {
+  await fichaje(page, permisos());
+  await page.click("[data-btn-stock]");
+  await page.locator('[data-sel="s1|B20A"]').click();
+  await page.locator('[data-sel="s0|B20A"]').click();
+  await expect(page.locator("[data-stock-suma]")).toContainText("B20A 28");
+  await page.locator('[data-sel="s1|B20A"]').click();
+  await expect(page.locator("[data-stock-suma]")).toContainText("B20A -12");
+  await page.locator("[data-stock-suma] button").click();
+  await expect(page.locator("[data-stock-suma]")).toHaveCount(0);
 });
