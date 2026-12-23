@@ -618,6 +618,9 @@
     $('rec-save').style.display = nueva ? '' : 'none';
     $('rec-anular').style.display = !nueva && vigente(e) && esCompras() ? '' : 'none';
     renderArchivosRec();
+    // Abierta desde la orden: esa orden queda fija
+    if (ocId) $('rec-oc').disabled = true;
+    $('rec-fecha').max = hoy();
     if (nueva) cargarItemsRec(); else renderItemsRecVer();
     $('rec-overlay').classList.add('show');
   }
@@ -636,10 +639,11 @@
     var tb = $('rec-items').querySelector('tbody');
     tb.innerHTML = '';
     $('rec-add').hidden = true;
-    if (!o) { tb.innerHTML = '<tr><td colspan="5" class="sg-vacio">Elegí la orden de compra.</td></tr>'; $('rec-resumen').textContent = ''; return; }
+    if (!o) { tb.innerHTML = '<tr><td colspan="6" class="sg-vacio">Elegí la orden de compra.</td></tr>'; $('rec-resumen').textContent = ''; return; }
     var rc = ocRecepcion(o);
     var conItems = rc.items.length > 0;
     $('rec-cierra').checked = !conItems;
+    $('rec-difs').checked = false;
     var filas = conItems ? rc.items.map(function (it) {
       return { item_id: it.item_id || '', solicitud_id: it.solicitud_id || '', descripcion: it.descripcion, unidad: it.unidad || '', pedido: Number(it.cantidad) || 0, ya: it.recibido, fijo: true };
     }) : [{ item_id: '', solicitud_id: '', descripcion: o.descripcion || '', unidad: '', pedido: null, ya: 0, fijo: false }];
@@ -650,6 +654,7 @@
       tr.innerHTML = '<td class="d">' + (x.fijo ? esc(x.descripcion) + (x.unidad && x.unidad !== 'Unidad' ? ' <span class="sc-sub">' + esc(x.unidad) + '</span>' : '') : '<input type="text" class="r-desc" value="' + esc(x.descripcion) + '" placeholder="Qué llegó">') + '</td>'
         + '<td class="n">' + (x.pedido == null ? '—' : fmtCant(x.pedido)) + '</td>'
         + '<td class="n">' + (x.fijo ? fmtCant(x.ya) : '—') + '</td>'
+        + '<td class="n">' + (x.pedido == null ? '—' : falta ? '<b>' + fmtCant(falta) + '</b>' : '✔') + '</td>'
         + '<td class="n"><input type="text" class="q r-cant" inputmode="decimal" value="' + (falta === '' ? '' : esc(fmtCant(falta))) + '"></td>'
         + '<td><input type="text" class="r-nota" placeholder="(opcional)"></td>';
       tr.querySelectorAll('input').forEach(function (el) { el.addEventListener('input', resumenRec); });
@@ -669,22 +674,45 @@
         pedido: x.pedido, ya: x.ya, recibido: numIn(x.tr.querySelector('.r-cant').value), nota: x.tr.querySelector('.r-nota').value.trim() };
     });
   }
+  // Lo escrito en "Llegó ahora" es un número de 0 para arriba (vacío = 0)
+  function cantidadMal(x) { var v = x.tr.querySelector('.r-cant').value.trim(); return v !== '' && !/^\d+([.,]\d+)*$/.test(v); }
+  function faltaRec(x) { return x.pedido == null ? Infinity : Math.max(0, x.pedido - x.ya); }
+  // Protege la carga: un ítem ya completo queda bloqueado y no se puede pasar
+  // de lo que falta, salvo que se tilde "Vino con diferencias" (llegó de más).
+  // "Dar la orden por completa" solo se puede tildar si queda algo sin llegar.
+  function protegerRec() {
+    var difs = $('rec-difs').checked, conItems = false;
+    (S.recFilas || []).forEach(function (x) {
+      var inp = x.tr.querySelector('.r-cant'), completo = faltaRec(x) <= 1e-9;
+      if (x.pedido != null) conItems = true;
+      inp.disabled = completo && !difs;
+      if (inp.disabled) inp.value = '0';
+      x.tr.querySelector('.r-nota').disabled = inp.disabled;
+      x.tr.classList.toggle('completo', inp.disabled);
+      inp.classList.toggle('mal', cantidadMal(x) || (!difs && numIn(inp.value) > faltaRec(x) + 1e-9));
+    });
+    if (!conItems) { $('rec-cierra').disabled = false; return; }
+    var queda = (S.recFilas || []).some(function (x) { return x.ya + numIn(x.tr.querySelector('.r-cant').value) < x.pedido - 1e-9; });
+    $('rec-cierra').disabled = !queda;
+    if (!queda) $('rec-cierra').checked = false;
+  }
   function resumenRec() {
+    if (!S.editRec || S.editRec.id) return;
+    protegerRec();
     var filas = leerFilasRec(), box = $('rec-resumen');
     if (!filas.length || filas[0].pedido == null) { box.textContent = $('rec-cierra').checked ? 'La orden queda recibida.' : 'La orden queda con recepción parcial.'; return; }
     var faltan = filas.filter(function (x) { return x.ya + x.recibido < x.pedido - 1e-9; });
     var demas = filas.filter(function (x) { return x.ya + x.recibido > x.pedido + 1e-9; });
-    if (demas.length && !$('rec-difs').dataset.tocado) $('rec-difs').checked = true;
     box.innerHTML = $('rec-cierra').checked || !faltan.length ? '✔ Con esto la orden queda <b>recibida completa</b>.' + (faltan.length ? ' Lo que falta no va a llegar.' : '')
       : '📦 Queda <b>parcial</b>: falta ' + faltan.map(function (x) { return fmtCant(x.pedido - x.ya - x.recibido) + ' ' + esc(x.descripcion); }).join(', ') + '.';
-    if (demas.length) box.innerHTML += ' <span style="color:var(--danger)">⚠ Llegó de más: ' + demas.map(function (x) { return esc(x.descripcion); }).join(', ') + '.</span>';
+    if (demas.length) box.innerHTML += ' <span style="color:var(--danger)">⚠ Es más de lo que falta: ' + demas.map(function (x) { return esc(x.descripcion); }).join(', ') + '.' + ($('rec-difs').checked ? '' : ' Si de verdad llegó de más, tildá "Vino con diferencias".') + '</span>';
   }
   function renderItemsRecVer() {
     var e = S.editRec, tb = $('rec-items').querySelector('tbody');
     $('rec-add').hidden = true;
     $('rec-cierra').checked = !!e.cierra;
     tb.innerHTML = e.items.map(function (x) {
-      return '<tr><td class="d">' + esc(x.descripcion) + '</td><td class="n">' + (x.pedido == null ? '—' : fmtCant(x.pedido)) + '</td><td class="n">—</td><td class="n"><b>' + fmtCant(x.recibido) + '</b></td><td>' + esc(x.nota || '') + '</td></tr>';
+      return '<tr><td class="d">' + esc(x.descripcion) + '</td><td class="n">' + (x.pedido == null ? '—' : fmtCant(x.pedido)) + '</td><td class="n">—</td><td class="n">—</td><td class="n"><b>' + fmtCant(x.recibido) + '</b></td><td>' + esc(x.nota || '') + '</td></tr>';
     }).join('');
     var facts = facturasDeOC(e.oc_id);
     $('rec-resumen').innerHTML = facts.length ? '🧾 Factura' + (facts.length > 1 ? 's' : '') + ': ' + facts.map(function (f) { return esc(f.numero) + ' (' + G.fmtMoney(f.monto) + ')'; }).join(', ') : '🧾 Todavía sin factura asociada a la orden.';
@@ -694,15 +722,32 @@
     if (!o) { toast('Elegí la orden de compra.'); return; }
     var fecha = $('rec-fecha').value;
     if (!fecha) { toast('Poné la fecha en que llegó.'); return; }
+    if (fecha > hoy()) { toast('La fecha en que llegó no puede ser posterior a hoy.'); return; }
+    var mal = (S.recFilas || []).find(cantidadMal);
+    if (mal) { toast('Revisá la cantidad de "' + (mal.descripcion || 'el ítem') + '": tiene que ser un número.'); return; }
     var filas = leerFilasRec().filter(function (x) { return x.descripcion || x.recibido; });
     var cierra = $('rec-cierra').checked;
     if (!filas.some(function (x) { return x.recibido > 0; }) && !cierra) { toast('Poné cuánto llegó de cada ítem.'); return; }
     var difs = $('rec-difs').checked, obs = $('rec-obs').value.trim();
+    if (!difs) {
+      var pasado = filas.find(function (x) { return x.pedido != null && x.recibido > Math.max(0, x.pedido - x.ya) + 1e-9; });
+      if (pasado) { toast('De "' + pasado.descripcion + '" falta recibir ' + fmtCant(Math.max(0, pasado.pedido - pasado.ya)) + ' y pusiste ' + fmtCant(pasado.recibido) + '. Si llegó de más, tildá "Vino con diferencias".', 7000); return; }
+    }
+    if (cierra && !obs && filas.some(function (x) { return x.pedido != null; })) { toast('Contá en Observaciones por qué no va a llegar lo que falta.', 6000); return; }
     if (difs && !obs) { toast('Contá en Observaciones cuáles fueron las diferencias.'); return; }
     var btn = $('rec-save'); btn.disabled = true;
     var file = $('rec-archivo').files && $('rec-archivo').files[0];
-    var subir = file ? Promise.resolve(G.driveSubir(file, ['Administración', 'Remitos', G.proveedorNombre(o.proveedorId)])) : Promise.resolve(null);
-    subir.then(function (adj) {
+    var subir = function () { return file ? Promise.resolve(G.driveSubir(file, ['Administración', 'Remitos', G.proveedorNombre(o.proveedorId)])) : Promise.resolve(null); };
+    // Antes de guardar se vuelve a leer la base: si mientras tanto otro cargó
+    // una recepción de esta orden, no se registra dos veces lo mismo.
+    var antes = recepcionesDeOC(o.id).map(function (r) { return r.id; }).sort().join();
+    var controlar = cargar(true).then(function () {
+      if (recepcionesDeOC(o.id).map(function (r) { return r.id; }).sort().join() === antes) return true;
+      cargarItemsRec();
+      toast('Otra persona acaba de cambiar las recepciones de esta orden. Actualicé las cantidades: revisalas y guardá de nuevo.', 8000);
+      return false;
+    });
+    controlar.then(function (sigue) { if (!sigue) return; return subir().then(function (adj) {
       var fila = {
         id: nuevoId('rec'), numero: proximoNumero(S.rec), fecha: fecha, oc_id: o.id, proveedor_id: o.proveedorId || '',
         remito: $('rec-remito').value.trim(),
@@ -721,7 +766,7 @@
         var rc = ocRecepcion(o);
         toast(recLabel(fila) + ' registrada. ' + G.ocNumeroLabel(o.numero) + (rc.estado === 'completa' ? ' quedó recibida.' : ' tiene recepción parcial.'), 5000);
       });
-    }).catch(function (er) { toast('No se pudo guardar la recepción: ' + ((er && er.message) || 'error')); })
+    }); }).catch(function (er) { toast('No se pudo guardar la recepción: ' + ((er && er.message) || 'error')); })
       .then(function () { btn.disabled = false; });
   }
   // La OC queda "Recibida" cuando llega todo (y vuelve a "Aprobada" si se anula la recepción)
@@ -954,7 +999,7 @@
   $('rc-nueva').addEventListener('click', function () { abrirRec(null); });
   $('rec-oc').addEventListener('change', cargarItemsRec);
   $('rec-cierra').addEventListener('change', resumenRec);
-  $('rec-difs').addEventListener('change', function () { this.dataset.tocado = '1'; });
+  $('rec-difs').addEventListener('change', resumenRec);
   $('rec-cancel').addEventListener('click', cerrarRec);
   $('rec-save').addEventListener('click', guardarRec);
   $('rec-anular').addEventListener('click', anularRec);

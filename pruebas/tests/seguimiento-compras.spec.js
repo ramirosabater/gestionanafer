@@ -242,3 +242,57 @@ test("proveedor con varios emails: separados con ; sin espacios, y avisa si uno 
   expect((await ultima(page, "proveedores")).pop().email).toBe("ventas@prueba.com;pagos@prueba.com.ar");
   expect(errores).toEqual([]);
 });
+
+test("recepción parcial protegida: lo completo se bloquea, no se pasa de lo que falta y cerrar pide el motivo", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 620 });
+  const OC = { id: "oc_2", numero: 2, proveedor_id: "bien", fecha: "2026-09-20", descripcion: "SC-0002", monto: 100, estado: "aprobada",
+    items: [{ item_id: "tv", solicitud_id: "sol_2", descripcion: "televisor 40", cantidad: 1, unidad: "Unidad", precio: 1 }, { item_id: "mo", solicitud_id: "sol_2", descripcion: "mouse", cantidad: 3, unidad: "Unidad", precio: 1 }] };
+  const rec = (id, numero, item_id, recibido) => ({ id, numero, fecha: "2026-10-01", oc_id: "oc_2", proveedor_id: "bien", remito: "", items: [{ item_id, descripcion: "x", recibido }], con_diferencias: false, cierra: false, archivos: [], anulado_en: null });
+  const errores = await abrirGestion(page, baseDePrueba({ ...datosCompras({ ordenes_compra: [OC], facturas: [] }), solicitudes_compra: [], recepciones: [rec("r1", 1, "tv", 1)] }), { email: "compras@anafer.test" });
+  await page.click("#tab-compras");
+  await page.click('#subtabs-compras .stabbtn[data-sub="ocs"]');
+  await page.locator("#oc-body tr", { hasText: "OC-0002" }).click();
+  // la ventana de la orden entra entera: título y botones a la vista
+  for (const s of ["#ocm-title", "#ocm-cancel", "#ocm-recibir", "#ocm-save"]) await expect(page.locator(s)).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: "test-results/oc.png" });
+  await page.click("#ocm-recibir");
+  const f = page.locator("#rec-items tbody tr"), cant = (i) => f.nth(i).locator(".r-cant");
+  await expect(page.locator("#rec-oc")).toBeDisabled();
+  await expect(cant(0)).toBeDisabled();
+  await expect(cant(0)).toHaveValue("0");
+  await expect(cant(1)).toHaveValue("3");
+  await expect(page.locator("#rec-cierra")).toBeDisabled(); // no falta nada
+  for (const s of ["#rec-title", "#rec-save"]) await expect(page.locator(s)).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: "test-results/rec.png" });
+  // más de lo que falta: no guarda
+  await cant(1).fill("4");
+  await page.click("#rec-save");
+  await expect(page.locator("#toast")).toContainText("falta recibir 3 y pusiste 4");
+  await cant(1).fill("-1");
+  await page.click("#rec-save");
+  await expect(page.locator("#toast")).toContainText("tiene que ser un número");
+  // cerrar con faltante pide el motivo
+  await cant(1).fill("1");
+  await page.check("#rec-cierra");
+  await page.click("#rec-save");
+  await expect(page.locator("#toast")).toContainText("por qué no va a llegar");
+  await page.uncheck("#rec-cierra");
+  // tildar diferencias habilita; destildar vuelve a bloquear
+  await page.check("#rec-difs");
+  await expect(cant(0)).toBeEnabled();
+  await cant(0).fill("2");
+  await page.uncheck("#rec-difs");
+  await expect(cant(0)).toBeDisabled();
+  await expect(cant(0)).toHaveValue("0");
+  expect(await escrituras(page, "recepciones")).toEqual([]);
+  // otra persona cargó una recepción mientras tanto
+  await page.evaluate((r) => window.__DB.recepciones.push(r), rec("r2", 2, "mo", 2));
+  await page.click("#rec-save");
+  await expect(page.locator("#toast")).toContainText("Otra persona");
+  await expect(cant(1)).toHaveValue("1");
+  await page.click("#rec-save");
+  await expect(page.locator("#toast")).toContainText("quedó recibida");
+  const r = (await ultima(page, "recepciones")).pop();
+  expect(r.items.map((x) => x.recibido)).toEqual([0, 1]);
+  expect(errores).toEqual([]);
+});

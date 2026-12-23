@@ -399,6 +399,10 @@
   .sol-items .u-fija{font-size:12.5px; color:var(--ink-2); padding:0 4px;} .sol-items .pv{min-width:160px;}
   .sol-items .quitar{border:none; background:transparent; color:var(--muted); cursor:pointer; font-size:16px; padding:0 6px;}
   .sol-items .quitar:hover{color:var(--danger);}
+  .sol-items tr.completo td{color:var(--muted); background:var(--surface-2);}
+  .sol-items input:disabled{opacity:.6; cursor:not-allowed;}
+  .sol-items input.mal{border-color:var(--danger); box-shadow:0 0 0 1px var(--danger);}
+  .sc-check:has(input:disabled){opacity:.5; cursor:not-allowed;}
   .sol-items .rec{white-space:nowrap; font-size:12px;}
   .sol-items .oc-link{color:var(--accent); cursor:pointer; text-decoration:underline; white-space:nowrap;}
   .sol-items tr.cancelado td{opacity:.5; text-decoration:line-through;}
@@ -460,8 +464,13 @@
   .field select, .field textarea, .field input[type=text], .field input[type=password], .field input[type=date], .field input[type=time], .field input[type=number], .field input[type=email], .field input[type=search]:not(.prov-search){width:100%; font-family:inherit; font-size:14px; border:1px solid var(--border); background:var(--bg); color:var(--ink); border-radius:8px; padding:8px 10px;}
   .field textarea{resize:vertical; min-height:56px;}
   .suggest-hint{font-size:12px; color:var(--accent); background:var(--ghost-bg); border-radius:7px; padding:6px 9px; margin-bottom:12px; display:flex; gap:6px; align-items:center;}
-  .modal-actions{display:flex; justify-content:space-between; gap:8px; margin-top:16px;}
-  .modal-actions .left{display:flex; gap:8px;}
+  .modal-actions{display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-top:16px;}
+  .modal-actions .left{display:flex; flex-wrap:wrap; gap:8px;}
+  .modal-actions .btn{white-space:nowrap;}
+  .modal-actions > .btn.primary{margin-left:auto;}
+  /* Ninguna ventana puede quedar más alta que la pantalla (con zoom o en
+     monitores chicos se cortaban el título y los botones). */
+  .modal:not(.wide){max-height:calc(100vh - 32px); overflow-y:auto;}
 
   .settings-grid{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
   @media (max-width:520px){ .settings-grid{grid-template-columns:1fr;} .modal.wide{max-width:480px;} }
@@ -2805,9 +2814,10 @@
 </div>
 
 <div class="overlay" id="oc-overlay">
-  <div class="modal" id="oc-modal" style="max-width:560px;">
+  <div class="modal wide" id="oc-modal" style="max-width:720px;">
     <h3 id="ocm-title">Nueva orden de compra</h3>
     <div class="sub" id="ocm-sub">—</div>
+    <div class="modal-scroll-body">
     <div class="field">
       <label for="ocm-proveedor-input">Proveedor</label>
       <div class="combo" id="ocm-proveedor-combo">
@@ -2838,6 +2848,7 @@
     <div class="field">
       <label for="ocm-notas">Notas (opcional)</label>
       <textarea id="ocm-notas" placeholder="Observaciones..."></textarea>
+    </div>
     </div>
     <div class="modal-actions">
       <div class="left">
@@ -3621,14 +3632,14 @@
     <div class="field">
       <label>Qué llegó</label>
       <div class="sol-items-wrap"><table class="sol-items" id="rec-items">
-        <thead><tr><th>Ítem</th><th class="n">Pedido</th><th class="n">Ya recibido</th><th class="n">Llegó ahora</th><th>Nota</th></tr></thead>
+        <thead><tr><th>Ítem</th><th class="n">Pedido</th><th class="n">Ya recibido</th><th class="n">Falta</th><th class="n">Llegó ahora</th><th>Nota</th></tr></thead>
         <tbody></tbody>
       </table></div>
       <button type="button" class="btn sol-add" id="rec-add" hidden>+ Agregar ítem</button>
     </div>
     <div class="crew-fields">
       <div class="field"><label class="sc-check"><input type="checkbox" id="rec-difs"> ⚠ Vino con diferencias (dañado, equivocado, de más)</label></div>
-      <div class="field"><label class="sc-check"><input type="checkbox" id="rec-cierra"> No llega lo que falta: dar la orden por completa</label></div>
+      <div class="field"><label class="sc-check"><input type="checkbox" id="rec-cierra"> <span id="rec-cierra-txt">No llega lo que falta: dar la orden por completa</span></label></div>
     </div>
     <div class="field">
       <label for="rec-obs">Observaciones</label>
