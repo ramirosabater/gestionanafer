@@ -471,11 +471,31 @@ function fechaLarga(f: string) {
   const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   return dias[d.getUTCDay()] + ' ' + Number(f.slice(8, 10)) + ' de ' + MES_LARGO[Number(f.slice(5, 7)) - 1] + ' de ' + f.slice(0, 4);
 }
+// Diseño de las fiestas: del 18/12 al 25/12 (Navidad) y del 26/12 al 2/1 (fin de
+// año) el mail sale vestido solo; el resto del año, el de siempre.
+type Fiesta = { saludo: string; icono: string };
+export function fiestaDe(hoy: string): Fiesta | null {
+  const md = hoy.slice(5);
+  if (md >= '12-18' && md <= '12-25') return { icono: '🎄', saludo: '¡Feliz Navidad para todo el equipo de Anafer!' };
+  if (md >= '12-26' || md <= '01-02') return { icono: '🥂', saludo: '¡Feliz Año Nuevo para todo el equipo de Anafer!' };
+  return null;
+}
 export function armarHtml(mods: Modulo[], hoy: string, nota = ''): { asunto: string; html: string; texto: string } {
   const alertas = mods.reduce((t, m) => t + m.lecturas.filter((l) => l.tono === 'mal').length, 0);
   const asunto = 'Gestión Anafer · Resumen semanal del ' + hoy.slice(8, 10) + '/' + hoy.slice(5, 7) + (alertas ? ' · ' + alertas + ' punto' + (alertas > 1 ? 's' : '') + ' para mirar' : ' · sin alertas');
+  const f = fiestaDe(hoy);
+  const ROJO = '#b3122d', VERDE = '#1f7a37', VINO = '#7d1024', CREMA = '#f4ebe1';
+  let nTarjeta = 0;
   const tarjeta = (t: Tarjeta) => {
     const c = t.tono ? TONO[t.tono].c : '#1f2d38';
+    if (f) {
+      // borde de arriba alternado rojo / verde, como guirnalda
+      const k = nTarjeta++, borde = (k % 4 === 0 || k % 4 === 3) ? ROJO : VERDE;
+      return '<td width="50%" valign="top" style="padding:6px;"><div style="background:#fff8ee;border:1px solid #ecdcc8;border-top:5px solid ' + borde + ';border-radius:12px;padding:12px 14px;">' +
+        '<div style="font-size:24px;font-weight:800;color:' + (t.tono ? c : ROJO) + ';line-height:1.15;">' + esc(t.valor) + '</div>' +
+        '<div style="font-size:13px;color:#2b1a16;margin-top:5px;line-height:1.3;">' + esc(t.label) + '</div>' +
+        (t.sub ? '<div style="font-size:12px;color:#75605a;margin-top:4px;line-height:1.35;">' + esc(t.sub) + '</div>' : '') + '</div></td>';
+    }
     return '<td width="50%" valign="top" style="padding:6px;"><div style="background:#ffffff;border:1px solid #e3e8ed;border-left:4px solid ' + (t.tono ? TONO[t.tono].c : '#cfd6dd') + ';border-radius:10px;padding:12px 14px;">' +
       '<div style="font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#94a1ab;font-weight:700;">' + esc(t.label) + '</div>' +
       '<div style="font-size:24px;font-weight:800;color:' + c + ';margin-top:4px;line-height:1.15;">' + esc(t.valor) + '</div>' +
@@ -485,7 +505,7 @@ export function armarHtml(mods: Modulo[], hoy: string, nota = ''): { asunto: str
   for (const m of mods) {
     const mal = m.lecturas.filter((l) => l.tono === 'mal').length;
     cuerpo += '<tr><td style="padding:18px 16px 4px;"><table width="100%" cellpadding="0" cellspacing="0" role="presentation"><tr>' +
-      '<td style="font-size:17px;font-weight:800;color:#1f2d38;border-left:4px solid ' + m.color + ';padding-left:10px;">' + m.icono + ' ' + esc(m.titulo) + '</td>' +
+      '<td style="' + (f ? 'font-family:Georgia,Times New Roman,serif;font-size:20px;font-weight:700;color:' + ROJO + ';' : 'font-size:17px;font-weight:800;color:#1f2d38;border-left:4px solid ' + m.color + ';padding-left:10px;') + '">' + m.icono + ' ' + esc(m.titulo) + '</td>' +
       '<td align="right" style="font-size:12px;font-weight:700;color:' + (m.error ? '#94a1ab' : mal ? TONO.mal.c : TONO.bien.c) + ';">' + (m.error ? 'sin datos' : mal ? mal + ' para mirar' : 'sin alertas') + '</td></tr></table></td></tr>';
     if (m.error) { cuerpo += '<tr><td style="padding:4px 16px 8px;font-size:13px;color:#94a1ab;">' + esc(m.error) + '</td></tr>'; continue; }
     cuerpo += '<tr><td style="padding:4px 10px;"><table width="100%" cellpadding="0" cellspacing="0" role="presentation">';
@@ -493,24 +513,36 @@ export function armarHtml(mods: Modulo[], hoy: string, nota = ''): { asunto: str
     cuerpo += '</table></td></tr>';
     const top = ordenar(m.lecturas).filter((l) => l.tono !== 'info' || l.peso > 0.1).slice(0, 3);
     if (top.length) {
-      cuerpo += '<tr><td style="padding:4px 16px 10px;"><div style="background:#f6f8fa;border-radius:10px;padding:10px 12px;"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#94a1ab;margin-bottom:4px;">Lo que dice Sifoncito</div>' +
+      cuerpo += '<tr><td style="padding:4px 16px 10px;"><div style="background:' + (f ? '#f3f8f1;border:1px solid #d5e6d0' : '#f6f8fa') + ';border-radius:10px;padding:10px 12px;"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:' + (f ? VERDE : '#94a1ab') + ';margin-bottom:4px;">' + (f ? f.icono + ' ' : '') + 'Lo que dice Sifoncito</div>' +
         top.map((l) => '<div style="font-size:13px;color:#1f2d38;padding:4px 0;line-height:1.4;">' + TONO[l.tono].dot + ' ' + l.texto + '</div>').join('') + '</div></td></tr>';
     }
   }
+  const puntos = alertas + ' punto' + (alertas > 1 ? 's' : '') + ' para mirar';
+  const avisoNota = nota ? '<div style="margin-top:10px;font-size:12.5px;background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;">' + esc(nota) + '</div>' : '';
+  // La guirnalda es una imagen del sitio (assets/mail-fiestas.png). Si el correo
+  // no muestra imágenes, queda el encabezado bordó igual de legible.
+  const encabezado = f
+    ? '<tr><td style="padding:0;background:' + VINO + ';font-size:0;line-height:0;"><img src="' + SITIO.replace(/\/+$/, '') + '/assets/mail-fiestas.png" width="640" alt="" style="display:block;width:100%;max-width:640px;height:auto;border:0;"></td></tr>' +
+      '<tr><td style="background:' + VINO + ';padding:6px 24px 24px;"><div style="font-size:12px;color:#fbe9d2;text-transform:uppercase;letter-spacing:.22em;font-weight:700;">Gestión Anafer</div>' +
+      '<div style="font-family:Georgia,Times New Roman,serif;font-size:34px;font-weight:700;color:#ffffff;margin-top:6px;line-height:1.15;">Resumen semanal ' + f.icono + '</div>' +
+      '<div style="font-size:14px;color:#f3cfd3;margin-top:8px;">' + esc(fechaLarga(hoy)) + ' · <b style="color:#ffffff;">' + (alertas ? puntos : 'sin alertas') + '</b></div>' +
+      '<div style="display:inline-block;margin-top:14px;background:' + ROJO + ';border:2px solid #f5c542;border-radius:999px;padding:8px 18px;font-family:Georgia,Times New Roman,serif;font-style:italic;font-size:16px;color:#ffffff;">' + esc(f.saludo) + '</div>' + avisoNota + '</td></tr>'
+    : '';
   const html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(asunto) + '</title></head>' +
-    '<body style="margin:0;padding:0;background:#eef1f4;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;">' +
-    '<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#eef1f4;"><tr><td align="center" style="padding:16px 8px;">' +
+    '<body style="margin:0;padding:0;background:' + (f ? CREMA : '#eef1f4') + ';font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;">' +
+    '<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:' + (f ? CREMA : '#eef1f4') + ';"><tr><td align="center" style="padding:16px 8px;">' +
     '<table width="640" cellpadding="0" cellspacing="0" role="presentation" style="max-width:640px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;">' +
+    (f ? encabezado :
     '<tr><td style="height:6px;line-height:6px;font-size:0;background:linear-gradient(90deg,#223c7e 0 33%,#2ba9e0 33% 66%,#e1251b 66%);background-color:#223c7e;">&nbsp;</td></tr>' +
     '<tr><td style="padding:20px 18px 6px;"><div style="font-size:12px;color:#94a1ab;text-transform:uppercase;letter-spacing:.08em;font-weight:700;">Gestión Anafer</div>' +
     '<div style="font-size:22px;font-weight:800;color:#223c7e;margin-top:2px;">Resumen semanal</div>' +
     '<div style="font-size:13px;color:#5c6b78;margin-top:2px;">' + esc(fechaLarga(hoy)) + ' · ' + (alertas ? '<b style="color:' + TONO.mal.c + '">' + alertas + ' punto' + (alertas > 1 ? 's' : '') + ' para mirar</b>' : '<b style="color:' + TONO.bien.c + '">sin alertas</b>') + '</div>' +
-    (nota ? '<div style="margin-top:10px;font-size:12.5px;background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;">' + esc(nota) + '</div>' : '') + '</td></tr>' +
+    avisoNota + '</td></tr>') +
     cuerpo +
-    '<tr><td style="padding:16px 18px 20px;"><a href="' + SITIO + '" style="display:inline-block;background:#223c7e;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 16px;border-radius:8px;">Ver los tableros completos →</a>' +
-    '<div style="font-size:11.5px;color:#94a1ab;margin-top:12px;line-height:1.5;">Los meses se comparan con el promedio de los 6 anteriores. Este mail sale solo los viernes a las 9:00. Quién lo recibe se cambia en Gestión → ⚙ → Acceso → Resumen semanal por mail.</div></td></tr>' +
+    '<tr><td style="padding:16px 18px 20px;"><a href="' + SITIO + '" style="display:inline-block;background:' + (f ? ROJO + ';border:2px solid ' + VERDE + ';border-radius:999px' : '#223c7e;border-radius:8px') + ';color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 16px;">Ver los tableros completos →</a>' +
+    '<div style="font-size:11.5px;color:#94a1ab;margin-top:12px;line-height:1.5;">Los meses se comparan con el promedio de los 6 anteriores. ' + (f ? 'Este mail sale los viernes a las 9:00; en las semanas de Navidad y Año Nuevo se adelanta.' : 'Este mail sale solo los viernes a las 9:00.') + ' Quién lo recibe se cambia en Gestión → ⚙ → Acceso → Resumen semanal por mail.</div></td></tr>' +
     '</table></td></tr></table></body></html>';
-  const texto = 'Resumen semanal de Gestión Anafer · ' + fechaLarga(hoy) + '\n\n' + mods.map((m) => m.titulo.toUpperCase() + '\n' +
+  const texto = 'Resumen semanal de Gestión Anafer · ' + fechaLarga(hoy) + '\n\n' + (f ? f.saludo + '\n\n' : '') + mods.map((m) => m.titulo.toUpperCase() + '\n' +
     (m.error ? '  ' + m.error : m.tarjetas.map((t) => '  ' + t.label + ': ' + t.valor + (t.sub ? ' (' + t.sub + ')' : '')).join('\n') + '\n' +
       ordenar(m.lecturas).slice(0, 3).map((l) => '  - ' + l.texto.replace(/<[^>]+>/g, '')).join('\n'))).join('\n\n') + '\n\nVer los tableros: ' + SITIO + '\n';
   return { asunto, html, texto };
